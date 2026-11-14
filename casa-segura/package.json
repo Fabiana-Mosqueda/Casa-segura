@@ -1,0 +1,1 @@
+{"name":"casa-segura","private":true,"scripts":{"build":"python3 tools/build_app.py"},"devDependencies":{"esbuild":"^0.21.0"}}

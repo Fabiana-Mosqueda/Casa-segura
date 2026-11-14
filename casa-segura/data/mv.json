@@ -1,0 +1,332 @@
+[
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Adulto 18–64, sin condición relevante",
+  "MV sugerido": 1,
+  "Fundamento (criterio metodológico Casa Segura)": "Línea base.",
+  "Referencia / Evidencia científica": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Alcance de la evidencia": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Valor de referencia por definición, no una afirmación empírica."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Adulto mayor 65–74 años",
+  "MV sugerido": 1.3,
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de caída aumenta con la edad (evidencia epidemiológica general).",
+  "Referencia / Evidencia científica": "Saunders et al. 2024, umbrella review (PMC11692759); umbrella review JAMDA/PMC 2025 (PMID 40651502).",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "El fenómeno (edad como factor de riesgo) está sólidamente respaldado. La magnitud puntual 1.3 no proviene de un estudio: es una interpolación ordinal dentro de la escala. Rango sugerido para calibración futura: 1.2–1.5. No se modifica ahora."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Adulto mayor 75+ años",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Mayor fragilidad ósea y tiempo de reacción reducido.",
+  "Referencia / Evidencia científica": "Mismas revisiones; Rojer et al. 2020, systematic review, PMC7797084: tasas de lesión por caída en ≥85 años ~2x las de 65–74 años.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "El gradiente de edad está bien respaldado, pero el estudio compara ≥85 vs 65-74 (no \"75+\" como banda única). Sugerido para v2: dividir en 75-84 y 85+. No se modifica ahora."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Post-operatorio de CADERA <6 meses",
+  "MV sugerido": 1.8,
+  "Fundamento (criterio metodológico Casa Segura)": "Movilidad reducida y equilibrio comprometido en recuperación de fractura/cirugía de cadera.",
+  "Referencia / Evidencia científica": "Fear of Falling after hip surgery, systematic review, BMC Geriatrics 2026; frailty y caída post-fractura de cadera, PMC12682881 (RR de caída recurrente ~1.8 en pacientes frágiles post-cadera).",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Bien respaldado específicamente para cadera. Se mantiene sin cambios."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Post-operatorio de RODILLA (artroplastia) <6 meses",
+  "MV sugerido": 1.4,
+  "Fundamento (criterio metodológico Casa Segura)": "Alteración temporal de marcha y equilibrio tras reemplazo de rodilla — de magnitud menor a la fractura de cadera.",
+  "Referencia / Evidencia científica": "Hills et al. 2022 (PMC11613003): 40.6% de caídas al año post-TKA; Fall incidence TKA (PubMed 22089514): 32.9% a 6 meses; tasa basal de caída en adultos mayores comunidad ~30% (PMC7797084). Driesman et al. (citado en PMC7405842): el reemplazo articular puede incluso REDUCIR el riesgo de caída a largo plazo respecto del estado pre-quirúrgico con artrosis severa.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🔴 MODIFICADO",
+  "Nota de auditoría / acción": "MODIFICADO de 1.8 a 1.4. En v1, rodilla estaba agrupada con cadera bajo el mismo MV=1.8. La evidencia muestra que el incremento de caídas post-TKA (24-40%) es de magnitud claramente menor al de cadera, y cercano a la tasa basal comunitaria (~30%), no al doble como en cadera. Tratarla igual que cadera sobreestimaba el riesgo. Se separa en fila propia."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Cirugía cardíaca reciente <6 meses",
+  "MV sugerido": "N/D — evaluar individualmente",
+  "Fundamento (criterio metodológico Casa Segura)": "Fragilidad y deterioro funcional general post-cirugía mayor, sin mecanismo de caída específico documentado.",
+  "Referencia / Evidencia científica": "Frailty and cardiac surgery outcomes, Circulation 2010 (frailty predice mortalidad/institucionalización, no caídas específicamente); Hospitalization-Associated Disability post cardiac surgery, PMC8338437; ESC consensus sobre cardiopatía y cirugía de CADERA (no cardíaca) en adultos mayores.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🔴 MODIFICADO",
+  "Nota de auditoría / acción": "MODIFICADO: se retira el valor numérico que tenía en v1 (agrupado con cadera/rodilla en 1.8). No se encontró evidencia específica que vincule cirugía cardíaca con riesgo de caída domiciliaria de magnitud comparable a cirugía ortopédica — lo documentado es fragilidad/discapacidad funcional general post-hospitalización, un fenómeno distinto y no cuantificado para caídas. Asignar 1.8 (o cualquier número) sería inventar precisión. Se deja sin multiplicador por defecto: evaluar individualmente según estado funcional real del paciente, no por el solo hecho de la cirugía."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Parkinson u otro trastorno de la marcha",
+  "MV sugerido": 1.8,
+  "Fundamento (criterio metodológico Casa Segura)": "Alteración de la marcha y del equilibrio postural documentada.",
+  "Referencia / Evidencia científica": "Ellis/Pelicioni et al., gait characteristics and falls in Parkinson's disease, systematic review & meta-analysis (PubMed 30041848): ~80% de las caídas en EP se atribuyen a inestabilidad postural y alteración de la marcha.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Fenómeno muy bien respaldado (80% de caídas atribuibles). No se identificó un RR poblacional único comparable a estudios de fármacos. El valor 1.8 es plausible pero no derivado de una cifra específica. Se mantiene, calibrar en v2 si aparece evidencia cuantitativa poblacional."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Medicación sedante, hipnótica o benzodiacepinas",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Sedación y enlentecimiento del tiempo de reacción — factor de riesgo de caída reconocido.",
+  "Referencia / Evidencia científica": "Ekbom et al. 1988, JAMA Intern Med (PMID 2903726), RR ajustado 1.82; revisión sistemática ScienceDirect 2017; cohorte PMC9609287 (HR 1.21-1.37 según ventana de exposición).",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "El valor 1.6 cae dentro del rango de efecto reportado en la literatura (HR/RR ~1.2-1.8 según estudio y exposición). Se mantiene — aclaración: esto no significa que 1.6 \"sea\" el RR de ningún estudio puntual, sino que es compatible con el rango observado."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Antidepresivos (uso regular)",
+  "MV sugerido": 1.4,
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de caída por sedación, hiponatremia, hipotensión ortostática y toxicidad cardíaca según la clase.",
+  "Referencia / Evidencia científica": "Depression, antidepressants and fall risk, clinical review, PMC8149338: asociación consistente vía múltiples mecanismos (hipotensión ortostática, sedación, hiponatremia, trastornos del movimiento).",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Separado de \"antihipertensivos\" (ver fila siguiente) porque la evidencia de ambos grupos es de calidad muy distinta. Para antidepresivos el fenómeno está bien establecido; no hay un RR poblacional único que valide 1.4 con precisión. Se mantiene el valor."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Antihipertensivos (uso regular, sin OH documentada)",
+  "MV sugerido": "N/D — evaluar individualmente",
+  "Fundamento (criterio metodológico Casa Segura)": "Se retira como factor independiente — ver nota.",
+  "Referencia / Evidencia científica": "Meta-análisis en Age and Ageing 2023 y revisión Lancet Reg Health Eur 2024: los ensayos controlados NO muestran asociación causal clara entre antihipertensivos y caídas cuando se excluye la hipotensión ortostática (OH). El vínculo observacional pasa por la OH, no por la clase de fármaco en sí.",
+  "Alcance de la evidencia": "Evidencia mixta / inconclusa",
+  "Auditoría": "🔴 MODIFICADO",
+  "Nota de auditoría / acción": "MODIFICADO: en v1 estaba agrupado con antidepresivos bajo MV=1.4. La evidencia de ensayos controlados es inconclusa/mixta para antihipertensivos como clase — no se sostiene como factor independiente. No se determina un valor numérico defendible con la evidencia actual (no se inventa precisión). Recomendación metodológica para v2: reemplazar este factor por \"Hipotensión ortostática documentada (cualquier causa)\", que es el mecanismo real que sí tiene respaldo, en lugar de listar la clase de fármaco."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Déficit visual no corregido",
+  "MV sugerido": 1.4,
+  "Fundamento (criterio metodológico Casa Segura)": "Dificultad para detectar desniveles u obstáculos.",
+  "Referencia / Evidencia científica": "Visual risk factors for falls, case-control, BMC Geriatrics PMC8855581: OR 3.49 para función visual reducida; Salisbury Eye Evaluation Study (citado en el mismo).",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "El OR reportado (3.49) es notablemente más alto que el MV actual (1.4), lo que sugiere que el valor podría estar subestimado. Un OR de estudio caso-control no se traduce automáticamente en el MV metodológico de Casa Segura, así que no se sube el valor ahora — se marca para calibración prioritaria en la próxima revisión, con rango sugerido 1.5–1.8."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Niño menor de 5 años",
+  "MV sugerido": 1.5,
+  "Fundamento (criterio metodológico Casa Segura)": "Coordinación motora en desarrollo, menor percepción de riesgo.",
+  "Referencia / Evidencia científica": "Evidencia insuficiente / requiere revisión — no se identificó evidencia específica de caídas domésticas (distinto de tránsito o parques infantiles) en esta franja etaria.",
+  "Alcance de la evidencia": "Evidencia suficiente para respaldar que las caídas constituyen un mecanismo de lesión relevante y frecuente en menores de 5 años; evidencia insuficiente para derivar directamente el valor 1.5 como multiplicador de Casa Segura.",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "La evidencia epidemiológica sí respalda que las caídas son un mecanismo relevante de lesión en menores de 5 años. Lo que no está demostrado es que MV=1.5 sea el valor óptimo para Casa Segura. Se mantiene provisionalmente por criterio metodológico y queda para calibración futura."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Diabetes mellitus tipo 2, sin tratamiento insulínico",
+  "MV sugerido": 1.4,
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de caída asociado a neuropatía periférica, alteración de equilibrio/marcha y comorbilidad general.",
+  "Referencia / Evidencia científica": "Systematic review & meta-analysis, BMC Geriatrics 2024 (PMC10900672 / Springer): HR 1.63 (IC95% 1.30-2.05), OR 1.59 (IC95% 1.36-1.87) para caída en adultos mayores con DM2 vs. sin DM2; meta-análisis Age and Ageing 2016: RR 1.27 (IC95% 1.06-1.52) en pacientes sin insulina.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🆕 NUEVO FACTOR",
+  "Nota de auditoría / acción": "FACTOR NUEVO — no existía en v1. Es uno de los factores mejor cuantificados de toda la tabla (múltiples meta-análisis concordantes, HR/OR/RR entre 1.27 y 1.63 para diabetes sin insulina). MV=1.4 elegido dentro de ese rango, de forma conservadora y consistente con otros factores del mismo orden (ej. antidepresivos). Se recomienda incorporar como pregunta explícita en la Ficha de Hogar."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Diabetes mellitus con tratamiento insulínico o hipoglucemias recurrentes",
+  "MV sugerido": 1.8,
+  "Fundamento (criterio metodológico Casa Segura)": "Mayor riesgo por hipoglucemias, mayor severidad de neuropatía y comorbilidad asociada al uso de insulina.",
+  "Referencia / Evidencia científica": "Mismo meta-análisis BMC Geriatrics 2024: OR 2.62 (IC95% 1.87-3.65) en usuarios de insulina; Age and Ageing 2016: RR 1.94 (IC95% 1.42-2.63) en tratados con insulina vs. RR 1.27 sin insulina — ambos estudios convergen en ~2x de riesgo con insulina.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🆕 NUEVO FACTOR",
+  "Nota de auditoría / acción": "FACTOR NUEVO. La evidencia converge de forma consistente entre dos meta-análisis independientes en un efecto cercano a 2x para pacientes insulino-tratados. Se eligió 1.8 (no 2.0 ni 2.6) para mantener coherencia con la escala general de Casa Segura, donde 2.0 es el techo reservado para los riesgos de mayor letalidad (ahogamiento infantil). El OR crudo (2.62) es mayor al MV asignado — señal de que el valor podría revisarse al alza en v2, no de que esté sobreestimado."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Embarazo (3er trimestre)",
+  "MV sugerido": 1.4,
+  "Fundamento (criterio metodológico Casa Segura)": "Cambios de equilibrio postural, laxitud ligamentaria y desplazamiento del centro de gravedad propios del 3er trimestre.",
+  "Referencia / Evidencia científica": "Revisión sistemática de factores de riesgo de caídas en el embarazo (Matern Fetal Neonatal Med, tandfonline.com/doi/10.1080/14767058.2021.1935849): 25-27% de las embarazadas sufren al menos una caída. Öztürk et al. y estudios con Biodex Balance System (PubMed 24630464) muestran que la estabilidad postural y el puntaje de riesgo de caída son significativamente mayores en el 3er trimestre vs. 1er/2do trimestre y vs. controles no embarazadas.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia.",
+  "Auditoría": "🆕 NUEVO FACTOR",
+  "Nota de auditoría / acción": "FACTOR NUEVO. La evidencia es consistente en que el riesgo se concentra en el 3er trimestre (no en el embarazo en general) — de ahí que se cree esta fila específica en vez de un \"Embarazo\" genérico. MV=1.4 es decisión metodológica propia, elegido en el mismo orden que otros factores moderados de la tabla (ej. antidepresivos, post-op de rodilla), no derivado del 25-27% de incidencia reportado."
+ },
+ {
+  "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Combinación de 2 o más factores anteriores",
+  "MV sugerido": 2,
+  "Fundamento (criterio metodológico Casa Segura)": "Techo de la escala — riesgo acumulativo, ajustar con criterio clínico si corresponde.",
+  "Referencia / Evidencia científica": "PMC12183984: la fragilidad (que incluye comorbilidad y polifarmacia) se asocia a mayor riesgo de caída — respalda el fenómeno de riesgo acumulativo en términos generales.",
+  "Alcance de la evidencia": "Fenómeno general respaldado; valor numérico es criterio metodológico propio",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "No existe un estudio que valide 2.0 como techo específico para \"2+ factores combinados\" — es y sigue siendo una decisión de diseño de Casa Segura para evitar que el modelo multiplique sin límite. Se mantiene, documentado explícitamente como criterio propio."
+ },
+ {
+  "riesgo": "QUEMADURA",
+  "Factor de vulnerabilidad": "Adulto sin condición relevante",
+  "MV sugerido": 1,
+  "Fundamento (criterio metodológico Casa Segura)": "Línea base.",
+  "Referencia / Evidencia científica": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Alcance de la evidencia": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Valor de referencia."
+ },
+ {
+  "riesgo": "QUEMADURA",
+  "Factor de vulnerabilidad": "Niño menor de 5 años",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Piel más sensible, menor percepción del peligro.",
+  "Referencia / Evidencia científica": "WHO, Burns Fact Sheet (who.int/burns); Alnori et al., PMC5636912: los menores de 5 años concentran la mayoría de las escaldaduras pediátricas (~50% de todos los quemados en algunos estudios).",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Concentración epidemiológica sólida, sin RR/OR cuantitativo específico niño-vs-adulto identificado. Se mantiene el valor."
+ },
+ {
+  "riesgo": "QUEMADURA",
+  "Factor de vulnerabilidad": "Adulto mayor con sensibilidad térmica reducida",
+  "MV sugerido": 1.5,
+  "Fundamento (criterio metodológico Casa Segura)": "Menor percepción de temperatura, reacción más lenta.",
+  "Referencia / Evidencia científica": "Reiss & Chang 2024, PMC11023304; Epidemiology of Elderly Burn Injuries, PMC10185225: edad avanzada es predictor independiente de morbimortalidad por quemadura.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Fenómeno respaldado, sin RR cuantitativo específico. Se mantiene."
+ },
+ {
+  "riesgo": "QUEMADURA",
+  "Factor de vulnerabilidad": "Deterioro cognitivo",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Dificultad para reconocer y evitar la fuente de calor.",
+  "Referencia / Evidencia científica": "WHO, Burns Fact Sheet: discapacidad cognitiva listada explícitamente como factor de riesgo de quemadura; Douglas, Letts & Richardson 2011 (citado en PMID 26265487): accidentes por deambulación con fuego y errores de automedicación en demencia.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Fenómeno respaldado cualitativamente (OMS lo reconoce explícitamente), sin cuantificación específica. Se mantiene."
+ },
+ {
+  "riesgo": "INTOXICACIÓN / EXPOSICIÓN",
+  "Factor de vulnerabilidad": "Adulto sin condición relevante",
+  "MV sugerido": 1,
+  "Fundamento (criterio metodológico Casa Segura)": "Línea base.",
+  "Referencia / Evidencia científica": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Alcance de la evidencia": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Valor de referencia."
+ },
+ {
+  "riesgo": "INTOXICACIÓN / EXPOSICIÓN",
+  "Factor de vulnerabilidad": "Niño menor de 5 años",
+  "MV sugerido": 1.8,
+  "Fundamento (criterio metodológico Casa Segura)": "Conducta exploratoria oral, no reconoce el peligro.",
+  "Referencia / Evidencia científica": "WHO/NCBI Bookshelf, World Report on Child Injury Prevention, cap. Poisoning (NBK310644); múltiples series pediátricas (PMC8972869, PMC12133022): hasta 60% de las intoxicaciones pediátricas ocurren en <5 años.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Concentración epidemiológica muy fuerte (hasta 60% de los casos en ese grupo). Se mantiene sin cambios."
+ },
+ {
+  "riesgo": "INTOXICACIÓN / EXPOSICIÓN",
+  "Factor de vulnerabilidad": "Persona con condición del neurodesarrollo (ND) con conducta de pica",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Puede presentar conductas exploratorias o pica — requiere evaluación individual, no aplica a todo el espectro ND.",
+  "Referencia / Evidencia científica": "Fields et al. 2021, AAP Pediatrics (estudio SEED): prevalencia de pica 23-28% en TEA+discapacidad intelectual vs. <4% en población general.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "La evidencia fuerte (OR implícito ~6-7x) aplica al SUBGRUPO con pica confirmada o sospechada, no a \"ND\" en general (14% en TEA sin discapacidad intelectual, vs. 28% con ella). Se renombra el factor para reflejar esto con precisión: aplicar solo cuando hay conducta de pica presente o sospechada, no por el solo diagnóstico ND. El valor numérico se mantiene."
+ },
+ {
+  "riesgo": "INTOXICACIÓN / EXPOSICIÓN",
+  "Factor de vulnerabilidad": "Deterioro cognitivo / demencia",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de confundir productos o dosis.",
+  "Referencia / Evidencia científica": "Medicine self-administration errors, systematic review, ScienceDirect 2021; Douglas, Letts & Richardson 2011: deterioro cognitivo como factor contribuyente documentado de errores de automedicación.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Fenómeno respaldado, sin RR cuantitativo específico para intoxicación (la evidencia mide \"errores de medicación\", un proxy razonable pero no idéntico al desenlace). Se mantiene."
+ },
+ {
+  "riesgo": "INTOXICACIÓN / EXPOSICIÓN",
+  "Factor de vulnerabilidad": "Embarazo (cualquier trimestre) — exposición a CO/gas",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Mayor vulnerabilidad fetal a la intoxicación por monóxido de carbono; el feto elimina el CO 4-5 veces más lento que la madre.",
+  "Referencia / Evidencia científica": "Contemporary OB/GYN, CO poisoning during pregnancy: la intoxicación accidental por CO es la causa más frecuente de intoxicación en el embarazo. UKTIS monograph (uktis.org): la hemoglobina fetal tiene mayor afinidad por el CO que la adulta, y la vida media de eliminación fetal es 4-5 veces mayor que la materna. IPPCO study (BMC Pregnancy and Childbirth, 2025): CO detectado en >50% de los hogares monitoreados, asociado al uso de artefactos de gas para cocinar.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia.",
+  "Auditoría": "🆕 NUEVO FACTOR",
+  "Nota de auditoría / acción": "FACTOR NUEVO. Se aplica a cualquier trimestre (a diferencia del factor de Caída) porque la vulnerabilidad fetal al CO no depende de la etapa gestacional. Conecta directamente con los ítems de instalación/pérdida de gas ya tipificados como CCI en la BC-ICS: cuando ese hallazgo NO alcanza el umbral de CCI (ej. ventilación insuficiente sin pérdida activa), este MV eleva igual la prioridad si hay una embarazada expuesta. MV=1.6 es decisión metodológica propia, en línea con otros factores de Intoxicación/Exposición ya definidos (ND con pica, deterioro cognitivo = 1.6)."
+ },
+ {
+  "riesgo": "ELECTROCUCIÓN",
+  "Factor de vulnerabilidad": "Adulto sin condición relevante",
+  "MV sugerido": 1,
+  "Fundamento (criterio metodológico Casa Segura)": "Línea base.",
+  "Referencia / Evidencia científica": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Alcance de la evidencia": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Valor de referencia."
+ },
+ {
+  "riesgo": "ELECTROCUCIÓN",
+  "Factor de vulnerabilidad": "Niño menor de 5 años",
+  "MV sugerido": 1.5,
+  "Fundamento (criterio metodológico Casa Segura)": "Curiosidad exploratoria, menor noción del peligro eléctrico.",
+  "Referencia / Evidencia científica": "Household electrical injuries in children, PubMed 2910046; Electrical Injuries in a Pediatric ED (ScienceDirect): 69% de los casos en <5 años; estudio retrospectivo 6 años (PubMed 38461103): incidencia máxima en ≤6 años.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Concentración etaria muy consistente entre estudios independientes. Se mantiene."
+ },
+ {
+  "riesgo": "AHOGAMIENTO",
+  "Factor de vulnerabilidad": "Adulto sin condición relevante",
+  "MV sugerido": 1,
+  "Fundamento (criterio metodológico Casa Segura)": "Línea base.",
+  "Referencia / Evidencia científica": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Alcance de la evidencia": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Valor de referencia."
+ },
+ {
+  "riesgo": "AHOGAMIENTO",
+  "Factor de vulnerabilidad": "Niño menor de 5 años",
+  "MV sugerido": 2,
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de ahogamiento, especialmente en niños — máxima prioridad.",
+  "Referencia / Evidencia científica": "CDC, Drowning Facts/Data (cdc.gov/drowning): el ahogamiento no intencional es la principal causa de muerte por lesión no intencional en niños de 1 a 4 años en EE. UU.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Ser la principal causa de muerte por lesión no intencional en ese grupo etario justifica plenamente el techo de la escala (2.0). Se mantiene."
+ },
+ {
+  "riesgo": "AHOGAMIENTO",
+  "Factor de vulnerabilidad": "Epilepsia no controlada",
+  "MV sugerido": 1.8,
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de convulsión dentro o cerca del agua.",
+  "Referencia / Evidencia científica": "Davey, Callinan & Nertney 2019, review, Cureus (PMC6919957): trastornos convulsivos identificados explícitamente como factor de riesgo de ahogamiento pediátrico en múltiples estudios incluidos.",
+  "Alcance de la evidencia": "Respalda el fenómeno (no orienta magnitud del MV)",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Fenómeno bien respaldado cualitativamente, sin RR cuantitativo específico encontrado. Se mantiene."
+ },
+ {
+  "riesgo": "AHOGAMIENTO",
+  "Factor de vulnerabilidad": "Adulto mayor con movilidad reducida",
+  "MV sugerido": 1.4,
+  "Fundamento (criterio metodológico Casa Segura)": "Dificultad para salir del agua ante un evento adverso.",
+  "Referencia / Evidencia científica": "Evidencia insuficiente / requiere revisión — no se identificó un estudio específico sobre movilidad reducida en adultos mayores y ahogamiento doméstico (piletas).",
+  "Alcance de la evidencia": "Evidencia insuficiente / requiere revisión",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Es una extrapolación razonable desde el riesgo general de caída/inmovilización, no una asociación documentada directamente en la literatura de ahogamiento. Se mantiene el valor como estimación de trabajo, declarada como tal."
+ },
+ {
+  "riesgo": "ATRAPAMIENTO / APLASTAMIENTO",
+  "Factor de vulnerabilidad": "Adulto sin condición relevante",
+  "MV sugerido": 1,
+  "Fundamento (criterio metodológico Casa Segura)": "Línea base.",
+  "Referencia / Evidencia científica": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Alcance de la evidencia": "No aplica (valor de referencia base = 1.0, no requiere evidencia)",
+  "Auditoría": "🟢 MANTENER",
+  "Nota de auditoría / acción": "Valor de referencia."
+ },
+ {
+  "riesgo": "ATRAPAMIENTO / APLASTAMIENTO",
+  "Factor de vulnerabilidad": "Niño menor de 5 años",
+  "MV sugerido": 1.6,
+  "Fundamento (criterio metodológico Casa Segura)": "Menor tamaño corporal, mayor exposición a puntos de atrapamiento.",
+  "Referencia / Evidencia científica": "CPSC, Furniture & TV Tip-Over data (2011-2023) y Kelley et al., Injury Epidemiology 2021 (Springer): niños <6 años concentran ~70% de las lesiones por vuelco de muebles/TV, con pico a los 2 años; el 90%+ de las muertes por vuelco de muebles involucran niños pequeños.",
+  "Alcance de la evidencia": "Respalda el fenómeno y aporta referencia cuantitativa contextual; el MV es decisión metodológica propia",
+  "Auditoría": "🟡 REVISAR/CALIBRAR",
+  "Nota de auditoría / acción": "Evidencia muy sólida y específica. Dado que el desenlace incluye asfixia/aplastamiento con riesgo de muerte documentado (no solo lesión menor), se sugiere evaluar en v2 si el valor debería acercarse más al techo de la escala (como se hizo con ahogamiento), en vez de 1.6. No se modifica ahora — se deja señalado para calibración."
+ }
+]

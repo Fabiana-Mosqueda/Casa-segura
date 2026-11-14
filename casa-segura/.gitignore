@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# NUNCA subir datos reales de clientes (salud/domicilio)
+casos_reales/
+*.real.xlsx
+.DS_Store
