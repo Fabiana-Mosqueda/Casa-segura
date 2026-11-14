@@ -30,3 +30,4 @@ Catálogo versionado → motor de cálculo único y puro → apps e informes que
 
 ## Propiedad intelectual
 © 2026 Fabiana Mosqueda — Todos los derechos reservados · Ley 11.723
+npm run build depende de Python (tools/build_app.py) y está fuera de uso hasta el Paso 3, donde se porta a Node. No instalar Python ni modificar el build antes.
