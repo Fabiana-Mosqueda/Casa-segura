@@ -1,1 +1,1 @@
-{"name":"casa-segura","private":true,"scripts":{"build":"python3 tools/build_app.py"},"devDependencies":{"esbuild":"^0.21.0"}}
+{"name":"casa-segura","private":true,"scripts":{"build":"python3 tools/build_app.py","test":"vitest run --passWithNoTests"},"devDependencies":{"esbuild":"^0.21.0","typescript":"^7.0.2","vite":"^5.4.21","vitest":"^3.2.4"}}
