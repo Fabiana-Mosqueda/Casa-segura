@@ -3,9 +3,9 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { loadExcelJSWorkbook } from './exceljs-loader.mjs';
 
 const require = createRequire(import.meta.url);
-const ExcelJS = require('exceljs');
 const Ajv = require('ajv');
 export const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const EXPECTED_COUNTS = Object.freeze({ total: 671, RESERVADO: 87, ABIERTO: 22, HALLAZGO: 562, mv: 33 });
@@ -99,8 +99,7 @@ function asCsvValue(header, value) {
 }
 
 async function readWorkbook(root) {
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(resolve(root, 'excel/CASA_SEGURA_Dashboard_ICS_v2_5.xlsx'));
+  const workbook = await loadExcelJSWorkbook(resolve(root, 'excel/CASA_SEGURA_Dashboard_ICS_v2_5.xlsx'));
   const bcSheet = workbook.getWorksheet('BC-ICS');
   const mvSheet = workbook.getWorksheet('MV - Multiplicadores');
   const bmpdSheet = workbook.getWorksheet('BMPD - Checklist');
