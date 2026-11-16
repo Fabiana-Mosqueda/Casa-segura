@@ -353,7 +353,12 @@ function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack }) {
 }
 
 /* ================= Checklist de un ambiente ================= */
-const OPCIONES = ['Sí', 'No', 'N/C', 'N/O'];
+const OPCIONES = [
+  { value: 'Sí', label: 'Sin peligro' },
+  { value: 'No', label: 'Hay peligro' },
+  { value: 'N/C', label: 'N/C' },
+  { value: 'N/O', label: 'N/O' },
+];
 
 function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
   const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
@@ -375,18 +380,21 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
                   {it.t}{it.cci && <span style={{ color: RED, marginLeft: 6 }} title="Condición crítica inmediata">⚠</span>}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+              <div style={{ fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 }}>
+                ¿Se observa este peligro?
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 {OPCIONES.map((op) => {
-                  const active = val === op;
-                  const tone = op === 'Sí' ? GREEN : op === 'No' ? RED : MUTE;
-                  const bg = op === 'Sí' ? GREEN_BG : op === 'No' ? RED_BG : '#EEECE4';
+                  const active = val === op.value;
+                  const tone = op.value === 'Sí' ? GREEN : op.value === 'No' ? RED : MUTE;
+                  const bg = op.value === 'Sí' ? GREEN_BG : op.value === 'No' ? RED_BG : '#EEECE4';
                   return (
-                    <button key={op} onClick={() => setResp(it.c, op)} style={{
+                    <button key={op.value} onClick={() => setResp(it.c, op.value)} style={{
                       flex: 1, padding: '9px 4px', borderRadius: 9, cursor: 'pointer',
                       border: active ? `2px solid ${tone}` : `1px solid ${LINE}`,
                       background: active ? bg : CARD, color: active ? tone : MUTE,
                       fontFamily: FONT_UI, fontWeight: 700, fontSize: 13,
-                    }}>{op}</button>
+                    }}>{op.label}</button>
                   );
                 })}
               </div>
