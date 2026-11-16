@@ -364,7 +364,15 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
   const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
   const r = respuestas[ambiente] || {};
   const setResp = (codigo, val) => {
-    setRespuestas((prev) => ({ ...prev, [ambiente]: { ...(prev[ambiente] || {}), [codigo]: val } }));
+    setRespuestas((prev) => {
+      const values = { ...(prev[ambiente] || {}) };
+      if (values[codigo] === val) delete values[codigo];
+      else values[codigo] = val;
+      const next = { ...prev };
+      if (Object.keys(values).length) next[ambiente] = values;
+      else delete next[ambiente];
+      return next;
+    });
   };
   return (
     <div>
