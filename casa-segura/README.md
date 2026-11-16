@@ -1,7 +1,7 @@
 # Casa Segura® — Inspección técnica domiciliaria de riesgos (ICS)
 
 Sistema para inspeccionar viviendas y priorizar peligros con el **Índice de Criticidad Sistémica (ICS)**.
-Estado: **v2.5 — listo para piloto de campo** (BC-ICS v1 congelada, MV v1.1 auditada).
+Estado: **v2.6 — listo para piloto de campo** (BC-ICS v1 congelada, MV v1.1 auditada).
 
 ## Estructura
 - `excel/` — libro de trabajo (fuente de verdad hoy): BMPD (671 ítems, 23 ambientes), BC-ICS, MV, Ficha de Hogar, Dashboard.

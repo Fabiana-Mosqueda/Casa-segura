@@ -99,7 +99,7 @@ function asCsvValue(header, value) {
 }
 
 async function readWorkbook(root) {
-  const workbook = await loadExcelJSWorkbook(resolve(root, 'excel/CASA_SEGURA_Dashboard_ICS_v2_5.xlsx'));
+  const workbook = await loadExcelJSWorkbook(resolve(root, 'excel/CASA_SEGURA_Dashboard_ICS_v2_6.xlsx'));
   const bcSheet = workbook.getWorksheet('BC-ICS');
   const mvSheet = workbook.getWorksheet('MV - Multiplicadores');
   const bmpdSheet = workbook.getWorksheet('BMPD - Checklist');

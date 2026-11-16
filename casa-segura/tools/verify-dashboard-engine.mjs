@@ -93,7 +93,7 @@ export function calculateFictionalCase() {
   return { motor, dashboard };
 }
 
-export async function verifyDashboardWorkbook(path = resolve(PROJECT_ROOT, 'excel/CASA_SEGURA_Dashboard_ICS_v2_5.xlsx')) {
+export async function verifyDashboardWorkbook(path = resolve(PROJECT_ROOT, 'excel/CASA_SEGURA_Dashboard_ICS_v2_6.xlsx')) {
   const workbook = await loadExcelJSWorkbook(path);
   const dashboard = workbook.getWorksheet('CASA SEGURA - Dashboard de Resu');
   const motor = workbook.getWorksheet('ICS - Motor');
