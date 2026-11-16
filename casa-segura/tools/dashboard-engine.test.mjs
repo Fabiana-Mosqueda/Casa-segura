@@ -15,5 +15,8 @@ describe('Dashboard Excel y motor ICS', () => {
     expect(formulas.ics).toContain('ICS - Motor');
     expect(formulas.itemPB).toContain('BC-ICS');
     expect(formulas.itemMV).toContain('MAXIFS');
+    expect(formulas.total).toContain('ABIERTO');
+    expect(formulas.itemCounted).toContain('E206<>""');
+    expect(formulas.itemResponse).toContain('IF');
   });
 });

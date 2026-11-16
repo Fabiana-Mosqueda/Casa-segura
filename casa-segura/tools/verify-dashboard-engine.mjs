@@ -112,6 +112,9 @@ export async function verifyDashboardWorkbook(path = resolve(PROJECT_ROOT, 'exce
     mvSource: motor.getCell('E35').formula,
     fallCount: motor.getCell('F35').formula,
     cciVeto: motor.getCell('K206').formula
+    ,itemResponse: motor.getCell('E206').formula
+    ,itemCounted: motor.getCell('M206').formula
+    ,total: dashboard.getCell('C2').formula
   };
   assert.match(formulas.ics, /'ICS - Motor'!\$J\$206:\$J\$789/);
   assert.match(formulas.status, /'ICS - Motor'!\$K\$206:\$K\$789/);
@@ -126,6 +129,13 @@ export async function verifyDashboardWorkbook(path = resolve(PROJECT_ROOT, 'exce
   assert.match(formulas.itemICS, /F206\*I206/);
   assert.match(formulas.itemICS, /G206<>"Sí"/);
   assert.match(formulas.cciVeto, /AND\(E206="No",G206="Sí"\)/);
+  assert.match(formulas.itemResponse, /IF\('BMPD - Checklist'!\$D\$14=""/);
+  assert.match(formulas.itemCounted, /D206="HALLAZGO"/);
+  assert.match(formulas.itemCounted, /D206="ABIERTO"/);
+  assert.match(formulas.itemCounted, /E206<>""/);
+  assert.match(formulas.total, /"HALLAZGO"/);
+  assert.match(formulas.total, /"ABIERTO"/);
+  assert.match(formulas.total, /\$M\$206:\$M\$789,1/);
   assert.equal(bc.getRow(4).cellCount, 14, 'La BC-ICS v1 debe conservar sus 14 columnas.');
   return formulas;
 }

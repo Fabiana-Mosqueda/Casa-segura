@@ -146,8 +146,9 @@ function maxMVForRisk(environment, risk, occupants, exposureByEnvironment, facto
   return Math.max(...exposed.map((occupant) => calculatePersonMV(occupant, risk, factors, warnings)));
 }
 
-function environmentStatus({ answered, cciVeto, ics, thresholds }) {
+function environmentStatus({ answered, cciVeto, requiresOpenReview, ics, thresholds }) {
   if (cciVeto) return 'CRITICO';
+  if (requiresOpenReview) return 'REVISION_REQUERIDA';
   if (answered === 0) return 'SIN_DATOS';
   if (ics <= thresholds.controlMax) return 'CONTROLADO';
   if (ics <= thresholds.moderateMax) return 'MODERADO';
@@ -156,6 +157,7 @@ function environmentStatus({ answered, cciVeto, ics, thresholds }) {
 
 function homeStatus(environments, cciVeto, anyAnswered) {
   if (cciVeto || environments.some((entry) => entry.estado === 'CRITICO')) return 'CRITICO';
+  if (environments.some((entry) => entry.estado === 'REVISION_REQUERIDA')) return 'REVISION_REQUERIDA';
   if (environments.some((entry) => entry.estado === 'MODERADO')) return 'MODERADO';
   if (anyAnswered) return 'CONTROLADO';
   return 'SIN_DATOS';
@@ -175,7 +177,8 @@ export function calculateICS({
   const perEnvironment = {};
 
   for (const environment of environments) {
-    const items = evaluableItems.filter((item) => item.ambiente === environment);
+    const environmentItems = evaluableItems.filter((item) => item.ambiente === environment);
+    const items = environmentItems.filter((item) => item.tipo !== 'ABIERTO' || responses[item.id] !== undefined);
     const counts = { si: 0, no: 0, nc: 0, noObservables: 0, otros: 0 };
     const answered = [];
     for (const item of items) {
@@ -193,10 +196,11 @@ export function calculateICS({
     const cobertura = denominator === 0 ? 0 : (counts.si + counts.no) / denominator;
     const noItems = answered.filter(({ answer }) => answer === 'No').map(({ item }) => item);
     const cciItems = noItems.filter((item) => item.cci === 'Sí');
+    const openReviewItems = noItems.filter((item) => item.tipo === 'ABIERTO');
     let ics = 0;
     const aportes = [];
     for (const item of noItems) {
-      if (item.tipo === 'ABIERTO') throw new Error('El ítem abierto ' + item.id + ' no puede puntuarse como "No" hasta completar su PB y riesgo en una revisión metodológica.');
+      if (item.tipo === 'ABIERTO') continue;
       if (item.cci === 'Sí') continue;
       if (!Number.isInteger(item.pb) || item.pb < 1 || item.pb > 5) throw new Error('PB no numérico para el hallazgo ' + item.id + '.');
       const mv = maxMVForRisk(environment, item.riesgoPrimario, occupants, exposureByEnvironment, catalog.factoresMV, warnings);
@@ -204,7 +208,13 @@ export function calculateICS({
       ics += aporte;
       aportes.push({ itemId: item.id, pb: item.pb, mv, aporte });
     }
-    const thresholdStatus = environmentStatus({ answered: answered.length, cciVeto: cciItems.length > 0, ics, thresholds: config });
+    const thresholdStatus = environmentStatus({
+      answered: answered.length,
+      cciVeto: cciItems.length > 0,
+      requiresOpenReview: openReviewItems.length > 0,
+      ics,
+      thresholds: config
+    });
     const belowCoverageMinimum = config.minimumCoverage === null ? null : cobertura < config.minimumCoverage;
     perEnvironment[environment] = {
       ambiente: environment,
@@ -219,7 +229,8 @@ export function calculateICS({
       aportes,
       estado: thresholdStatus,
       coberturaBajoMinimo: belowCoverageMinimum,
-      requiereRevision: counts.otros > 0
+      requiereRevision: counts.otros > 0 || openReviewItems.length > 0,
+      itemsAbiertosRevision: openReviewItems.map((item) => item.id)
     };
   }
 
@@ -227,6 +238,7 @@ export function calculateICS({
   const totalPendientes = rows.reduce((sum, row) => sum + row.pendientes, 0);
   const totalOtros = rows.reduce((sum, row) => sum + row.otros, 0);
   const cciVeto = rows.some((row) => row.cciVeto);
+  const requiereRevisionAbiertos = rows.some((row) => row.itemsAbiertosRevision.length > 0);
   const anyAnswered = rows.some((row) => row.si + row.no + row.nc + row.noObservables + row.otros > 0);
   const estado = homeStatus(rows, cciVeto, anyAnswered);
   const coberturaBloqueante = config.minimumCoverage !== null && rows.some((row) => row.coberturaBajoMinimo === true);
@@ -239,7 +251,8 @@ export function calculateICS({
       ambientesCriticos: rows.filter((row) => row.estado === 'CRITICO').map((row) => row.ambiente),
       pendientes: totalPendientes,
       otros: totalOtros,
-      puedeCerrar: totalPendientes === 0 && totalOtros === 0 && !coberturaBloqueante
+      requiereRevisionAbiertos,
+      puedeCerrar: totalPendientes === 0 && totalOtros === 0 && !coberturaBloqueante && !requiereRevisionAbiertos
     },
     advertencias: [...warnings.values()],
     configuracion: {

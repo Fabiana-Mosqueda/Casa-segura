@@ -86,4 +86,26 @@ describe('motor ICS puro', () => {
       expect.objectContaining({ tipo: 'MV_ND', ocupanteId: 'persona', factor: nd.factor, mvAplicado: 1.0, motivo: nd.motivo })
     ]));
   });
+
+  it('excluye ABIERTO sin respuesta de Total, Pendientes y Cobertura', () => {
+    const hallazgos = catalog.items.filter((entry) => entry.ambiente === 'Ingreso' && entry.tipo === 'HALLAZGO');
+    const responses = Object.fromEntries(hallazgos.map((entry) => [entry.id, 'Sí']));
+    const environment = calculateICS({ catalog, responses }).porAmbiente.Ingreso;
+    expect(environment.total).toBe(hallazgos.length);
+    expect(environment.pendientes).toBe(0);
+    expect(environment.cobertura).toBe(1);
+  });
+
+  it('marca ABIERTO respondido No para revisión y no lo suma al ICS', () => {
+    const open = catalog.items.find((entry) => entry.tipo === 'ABIERTO');
+    const finding = catalog.items.find((entry) => entry.ambiente === open.ambiente && entry.tipo === 'HALLAZGO' && entry.cci !== 'Sí');
+    const result = calculateICS({ catalog, responses: { [open.id]: 'No', [finding.id]: 'No' }, occupants: [martin] });
+    const environment = result.porAmbiente[open.ambiente];
+    expect(environment.estado).toBe('REVISION_REQUERIDA');
+    expect(environment.requiereRevision).toBe(true);
+    expect(environment.itemsAbiertosRevision).toContain(open.id);
+    expect(environment.ics).toBe(finding.pb);
+    expect(result.vivienda.requiereRevisionAbiertos).toBe(true);
+    expect(result.vivienda.puedeCerrar).toBe(false);
+  });
 });
