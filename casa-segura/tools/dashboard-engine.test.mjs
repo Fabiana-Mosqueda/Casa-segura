@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateFictionalCase, verifyDashboardWorkbook, verifyExcelEngineCase } from './verify-dashboard-engine.mjs';
+import { calculateFictionalCase, evaluateWorkbookFixtureWithExcel, isExcelAvailable, verifyDashboardWorkbook, verifyExcelEngineCase, verifyResponseCellMappings } from './verify-dashboard-engine.mjs';
 
 describe('Dashboard Excel y motor ICS', () => {
   it('reproduce el caso ficticio con el mismo resultado que el motor', async () => {
@@ -19,4 +19,12 @@ describe('Dashboard Excel y motor ICS', () => {
     expect(formulas.itemCounted).toContain('E206<>""');
     expect(formulas.itemResponse).toContain('IF');
   });
+
+  it('verifica las 584 referencias Respuesta contra código y texto del catálogo', async () => {
+    await expect(verifyResponseCellMappings()).resolves.toEqual({ checked: 584, living: 46, bathrooms: 142 });
+  });
+
+  it.skipIf(!isExcelAvailable())('calcula las fórmulas del workbook con el caso ficticio en Excel', async () => {
+    await expect(evaluateWorkbookFixtureWithExcel()).resolves.toEqual({ blankTotal: 562, Ingreso: 16.0, Bathrooms: 25.5 });
+  }, 120_000);
 });

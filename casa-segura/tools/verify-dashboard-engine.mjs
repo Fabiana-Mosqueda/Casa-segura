@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { calculateICS } from '../engine/ics-engine.mjs';
 import { loadExcelJSWorkbook } from './exceljs-loader.mjs';
@@ -138,6 +141,142 @@ export async function verifyDashboardWorkbook(path = resolve(PROJECT_ROOT, 'exce
   assert.match(formulas.total, /\$M\$206:\$M\$789,1/);
   assert.equal(bc.getRow(4).cellCount, 14, 'La BC-ICS v1 debe conservar sus 14 columnas.');
   return formulas;
+}
+
+function checklistRowsById(checklist) {
+  const byId = new Map();
+  let section = null;
+  for (let row = 1; row <= checklist.rowCount; row += 1) {
+    const code = checklist.getCell(row, 1).value;
+    if (typeof code === 'string') {
+      const match = code.match(/^(\d{3})\s+/);
+      if (match) section = match[1];
+    } else if (Number.isInteger(code) && section) {
+      byId.set(`${section}-${String(code).padStart(3, '0')}`, {
+        row,
+        code,
+        text: checklist.getCell(row, 2).value,
+        environment: checklist.getCell(row, 3).value
+      });
+    }
+  }
+  return byId;
+}
+
+export async function verifyResponseCellMappings(path = resolve(PROJECT_ROOT, 'excel/CASA_SEGURA_Dashboard_ICS_v2_6.xlsx')) {
+  const workbook = await loadExcelJSWorkbook(path);
+  const checklist = workbook.getWorksheet('BMPD - Checklist');
+  const motor = workbook.getWorksheet('ICS - Motor');
+  assert(checklist && motor, 'Falta la hoja Checklist o ICS - Motor.');
+  const sourceRows = checklistRowsById(checklist);
+  const catalogById = new Map(catalog.items.map((entry) => [entry.id, entry]));
+  let checked = 0;
+  for (let row = 206; row <= 789; row += 1) {
+    const id = motor.getCell(row, 1).value;
+    const source = sourceRows.get(id);
+    const item = catalogById.get(id);
+    assert(source && item, `No se encontró el ítem de checklist/catálogo para ${id}.`);
+    const formula = motor.getCell(row, 5).formula ?? '';
+    const match = formula.match(/'BMPD - Checklist'!\$D\$(\d+)/);
+    assert(match, `La respuesta de ${id} no referencia una celda del checklist.`);
+    const referencedRow = Number(match[1]);
+    assert.equal(referencedRow, source.row, `Referencia incorrecta para ${id}.`);
+    assert.equal(checklist.getCell(referencedRow, 1).value, source.code, `Código distinto para ${id}.`);
+    assert.equal(checklist.getCell(referencedRow, 2).value, item.texto, `Texto distinto al catálogo para ${id}.`);
+    checked += 1;
+  }
+  assert.equal(checked, 584, 'Se deben verificar las 584 filas evaluables.');
+  return { checked, living: sourceRows.get('002-001').row, bathrooms: sourceRows.get('005-001').row };
+}
+
+export function isExcelAvailable() {
+  const excelPath = 'C:\\Program Files\\Microsoft Office\\root\\Office16\\EXCEL.EXE';
+  return process.platform === 'win32' && existsSync(excelPath);
+}
+
+export async function evaluateWorkbookFixtureWithExcel() {
+  if (!isExcelAvailable()) {
+    throw new Error('El test de fórmulas requiere Microsoft Excel instalado para evaluación COM.');
+  }
+  const sourcePath = resolve(PROJECT_ROOT, 'excel/CASA_SEGURA_Dashboard_ICS_v2_6.xlsx');
+  const workbook = await loadExcelJSWorkbook(sourcePath);
+  const rowsById = checklistRowsById(workbook.getWorksheet('BMPD - Checklist'));
+  const responses = fictionalResponses();
+  const setup = {
+    occupants: [
+      { row: 6, id: '01', name: 'Ana', age: 78 },
+      { row: 7, id: '02', name: 'Martín', age: 45 },
+      { row: 8, id: '03', name: 'Tomás', age: 3 }
+    ],
+    answers: Object.entries(responses).map(([id, value]) => {
+      const source = rowsById.get(id);
+      assert(source, `No se encontró fila de checklist para respuesta del caso: ${id}.`);
+      return { row: source.row, value };
+    })
+  };
+  const directory = await mkdtemp(join(tmpdir(), 'casa-segura-excel-'));
+  const workbookCopy = join(directory, 'fixture.xlsx');
+  const scriptPath = join(directory, 'evaluate.ps1');
+  const powershell = `
+$ErrorActionPreference = 'Stop'
+$excel = $null
+$book = $null
+try {
+  $excel = New-Object -ComObject Excel.Application
+  $excel.Visible = $false
+  $excel.DisplayAlerts = $false
+  $excel.AskToUpdateLinks = $false
+  $book = $excel.Workbooks.Open($args[0], 0, $false)
+  $dashboard = $book.Worksheets.Item('CASA SEGURA - Dashboard de Resu')
+  $blankTotal = [double]$dashboard.Range('C25').Value2
+  $setup = ConvertFrom-Json -InputObject $args[1]
+  $ficha = $book.Worksheets.Item('Ficha de Hogar')
+  foreach ($person in $setup.occupants) {
+    $ficha.Cells([int]$person.row, 1).Value2 = [string]$person.id
+    $ficha.Cells([int]$person.row, 2).Value2 = [string]$person.name
+    $ficha.Cells([int]$person.row, 3).Value2 = [double]$person.age
+  }
+  $motor = $book.Worksheets.Item('ICS - Motor')
+  $motor.Range('D4').Value2 = 'Sí'
+  $motor.Range('G4').Value2 = 'Sí'
+  $checklist = $book.Worksheets.Item('BMPD - Checklist')
+  foreach ($answer in $setup.answers) {
+    $checklist.Cells([int]$answer.row, 4).Value2 = [string]$answer.value
+  }
+  $excel.CalculateFullRebuild()
+  $incomeRow = 0
+  $bathroomRow = 0
+  for ($row = 2; $row -le 24; $row++) {
+    if ($dashboard.Cells($row, 2).Value2 -eq 'Ingreso') { $incomeRow = $row }
+    if ($dashboard.Cells($row, 2).Value2 -eq 'Baños') { $bathroomRow = $row }
+  }
+  if ($incomeRow -eq 0 -or $bathroomRow -eq 0) { throw 'No se encontraron Ingreso/Baños en Dashboard.' }
+  $result = @{ blankTotal = $blankTotal; Ingreso = [double]$dashboard.Cells($incomeRow, 7).Value2; Bathrooms = [double]$dashboard.Cells($bathroomRow, 7).Value2 }
+  ConvertTo-Json -InputObject $result -Compress
+} finally {
+  if ($book -ne $null) { $book.Close($false) | Out-Null }
+  if ($excel -ne $null) { $excel.Quit() | Out-Null; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel) }
+}
+`;
+  try {
+    await copyFile(sourcePath, workbookCopy);
+    await writeFile(scriptPath, `\uFEFF${powershell}`, 'utf8');
+    const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, workbookCopy, JSON.stringify(setup)], {
+      encoding: 'utf8',
+      timeout: 120_000,
+      windowsHide: true
+    });
+    if (run.error) throw run.error;
+    assert.equal(run.status, 0, `Excel COM no pudo evaluar el workbook: ${run.stderr || run.stdout}`);
+    const resultLine = run.stdout.trim().split(/\r?\n/).at(-1);
+    const result = JSON.parse(resultLine);
+    assert.equal(result.blankTotal, 562, 'El Dashboard vacío debe contar 562 HALLAZGO.');
+    assert.equal(result.Ingreso, 16.0, 'La fórmula del workbook debe calcular Ingreso 16.0.');
+    assert.equal(result.Bathrooms, 25.5, 'La fórmula del workbook debe calcular Baños 25.5.');
+    return result;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 export async function verifyExcelEngineCase() {
