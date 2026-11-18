@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://casa-segura.invalid/catalog.schema.json",
+  "title": "Casa Segura versioned catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["metadata", "items", "factoresMV", "decisionesPendientes"],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalogVersion", "bcics", "mv"],
+      "properties": {
+        "catalogVersion": { "const": "1.0.0" },
+        "bcics": { "const": "v1 congelada" },
+        "mv": { "const": "v1.1" }
+      }
+    },
+    "items": { "type": "array", "minItems": 671, "maxItems": 671, "items": { "$ref": "#/definitions/item" } },
+    "factoresMV": { "type": "array", "minItems": 33, "maxItems": 33, "items": { "$ref": "#/definitions/factorMV" } },
+    "decisionesPendientes": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/decision" } }
+  },
+  "definitions": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ambiente", "texto", "tipo", "pb", "cci", "riesgoPrimario", "riesgoSecundario", "consecuencia", "responsable", "plazo", "trazabilidad"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9]{3}-[0-9]{3}$" },
+        "ambiente": { "type": "string", "minLength": 1 },
+        "texto": { "type": "string", "minLength": 1 },
+        "tipo": { "enum": ["HALLAZGO", "RESERVADO", "ABIERTO"] },
+        "pb": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 5 }, { "type": "string", "enum": ["—", "A definir en campo"] }] },
+        "cci": { "type": "string", "enum": ["Sí", "No", "—", "A definir en campo"] },
+        "riesgoPrimario": { "type": "string", "minLength": 1 },
+        "riesgoSecundario": { "type": "string", "minLength": 1 },
+        "consecuencia": { "type": "string", "minLength": 1 },
+        "responsable": { "type": "string", "minLength": 1 },
+        "plazo": { "type": "string", "minLength": 1 },
+        "trazabilidad": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["validado", "revisó", "fecha"],
+          "properties": {
+            "validado": { "type": "string", "enum": ["Sí", "No", "—"] },
+            "revisó": { "type": ["string", "null"] },
+            "fecha": { "oneOf": [{ "type": "null" }, { "const": "—" }, { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }] }
+          }
+        }
+      }
+    },
+    "factorMV": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["riesgo", "factor", "valor", "motivo", "fundamento", "referencia", "alcance", "auditoria", "nota"],
+      "properties": {
+        "riesgo": { "type": "string", "minLength": 1 },
+        "factor": { "type": "string", "minLength": 1 },
+        "valor": { "type": ["number", "null"], "minimum": 1, "maximum": 2 },
+        "motivo": { "type": ["string", "null"] },
+        "fundamento": { "type": "string" },
+        "referencia": { "type": "string" },
+        "alcance": { "type": "string" },
+        "auditoria": { "type": "string" },
+        "nota": { "type": "string" }
+      },
+      "allOf": [{
+        "if": { "properties": { "valor": { "type": "null" } }, "required": ["valor"] },
+        "then": { "properties": { "motivo": { "type": "string", "minLength": 1 } } },
+        "else": { "properties": { "motivo": { "type": "null" } } }
+      }]
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "detalle"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "detalle": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

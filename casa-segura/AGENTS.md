@@ -18,3 +18,16 @@ Proyecto: Casa Segura® — inspección domiciliaria de riesgos. Autora: técnic
 ## Cómo trabajar
 - Datos canónicos: `data/`. Regenerar desde el Excel antes de tocar la app.
 - Probar con el caso ficticio de `docs/`. Nunca usar datos reales de clientes.
+## Arquitectura objetivo
+Catálogo versionado → motor de cálculo único y puro → apps e informes que lo consumen.
+
+## Reglas de IA
+- La IA solo propone: nunca calcula el ICS ni cambia respuestas.
+- Su salida se limita a códigos del catálogo o a «ítem abierto».
+- Toda salida queda como sugerencia, con nivel de confianza y registro de quién la aceptó o rechazó.
+- Lo no concluyente se marca N/O; nunca se convierte en «Sí».
+- Los números del informe salen del motor de cálculo; la IA solo redacta sobre datos ya calculados.
+
+## Propiedad intelectual
+© 2026 Fabiana Mosqueda — Todos los derechos reservados · Ley 11.723
+`npm run build` usa Node.js y esbuild (`tools/build_app.mjs`); no depende de Python. Genera la página HTML autocontenida para la app.
