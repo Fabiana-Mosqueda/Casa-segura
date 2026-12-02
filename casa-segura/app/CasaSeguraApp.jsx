@@ -174,47 +174,34 @@ function BigButton({ children, onClick, sub, icon }) {
 }
 
 /* ================= Home ================= */
-function Home({ ocupantes, respuestas, onGo }) {
+function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos }) {
   const totalAmb = AMBIENTES.length;
   const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
   return (
     <div style={{ padding: 16 }}>
-      <div style={{
-        background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16,
-        padding: 20, color: '#fff', marginBottom: 20,
-      }}>
+      <div style={{ background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: '#fff', marginBottom: 20 }}>
         <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: '#9FB6CC', textTransform: 'uppercase' }}>Prototipo de campo</div>
         <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 }}>Inspección en curso</div>
         <div style={{ display: 'flex', gap: 18, marginTop: 14 }}>
-          <div>
-            <div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{ocupantes.length}</div>
-            <div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ocupantes cargados</div>
-          </div>
-          <div>
-            <div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{iniciados}/{totalAmb}</div>
-            <div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ambientes iniciados</div>
-          </div>
+          <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{ocupantes.length}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ocupantes cargados</div></div>
+          <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{iniciados}/{totalAmb}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ambientes iniciados</div></div>
         </div>
       </div>
-
-      <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>
-        Ocupantes de la vivienda
-      </BigButton>
-      <BigButton icon="📋" sub="Elegí un ambiente y respondé el checklist" onClick={() => onGo('lista')}>
-        Inspeccionar ambiente
-      </BigButton>
-      <BigButton icon="📊" sub="ICS real por ambiente, calculado al toque" onClick={() => onGo('resumen')}>
-        Ver resumen de la vivienda
-      </BigButton>
-
-      <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>
-        Prototipo interactivo — simplificación deliberada: asume que todos los ocupantes cargados transitan todos los ambientes.
-        No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas rápido para validar la lógica en campo.
+      {errorDatos && <div role="alert" style={{ padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 }}>{errorDatos}</div>}
+      <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 }}>
+        <div style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 }}>Datos de la visita (opcionales)</div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 }}>Inicio automático: {visita?.startedAt ? new Date(visita.startedAt).toLocaleString() : 'pendiente'}</div>
+        <label style={lbl}>Clima</label><select value={visita?.clima || ''} onChange={(event) => onVisitChange({ ...visita, clima: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="seco">Seco</option><option value="lluvia">Lluvia</option></select>
+        <label style={lbl}>Luz</label><select value={visita?.luz || ''} onChange={(event) => onVisitChange({ ...visita, luz: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="día">Día</option><option value="noche">Noche</option></select>
+        <label style={lbl}>Nota libre</label><textarea value={visita?.nota || ''} onChange={(event) => onVisitChange({ ...visita, nota: event.target.value })} rows={2} placeholder="Observaciones de la visita" style={{ ...inp, resize: 'vertical' }} />
       </div>
+      <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
+      <BigButton icon="📋" sub="Elegí un ambiente y respondé el checklist" onClick={() => onGo('lista')}>Inspeccionar ambiente</BigButton>
+      <BigButton icon="📊" sub="ICS real por ambiente, calculado al toque" onClick={() => onGo('resumen')}>Ver resumen de la vivienda</BigButton>
+      <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>Prototipo interactivo — simplificación deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas rápido para validar la lógica en campo.</div>
     </div>
   );
 }
-
 /* ================= Ficha de ocupantes ================= */
 function FormPersona({ persona, onSave, onCancel }) {
   const [p, setP] = useState(persona || { id: uid(), nombre: '', edad: '', cond: {} });
@@ -525,8 +512,13 @@ export default function CasaSeguraApp() {
   const [ocupantes, setOcupantes] = useState([]);
   const [respuestas, setRespuestas] = useState({});
   const [catalogVersion, setCatalogVersion] = useState(CATALOG.metadata.catalogVersion);
+  const [visita, setVisita] = useState(null);
+  const [errorDatos, setErrorDatos] = useState('');
+  const [resetArmed, setResetArmed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef(null);
+  const visitTimer = useRef(null);
+  const resetTimer = useRef(null);
 
   useEffect(() => {
     (async () => {
@@ -534,6 +526,8 @@ export default function CasaSeguraApp() {
       const r = await loadJSON('cs-respuestas', {});
       const metadata = await loadJSON('cs-inspection-metadata', {});
       const navigation = await loadJSON('cs-navigation', null);
+      let visitData = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
+      try { const store = getInspectionStore(); visitData = await store.getVisit() || visitData; if (!visitData.id) await store.saveVisit(visitData); } catch (error) { setErrorDatos(error.message); }
       const restoredStack = normalizeNavigationStack(navigation, AMBIENTES);
       const restoredRoute = restoredStack[restoredStack.length - 1];
       restoreAppHistory(window.history, restoredStack);
@@ -541,6 +535,7 @@ export default function CasaSeguraApp() {
       setNavigationStack(restoredStack);
       setScreen(restoredRoute.screen); setAmbienteActivo(restoredRoute.ambiente);
       setCatalogVersion(metadata && metadata.catalogVersion ? metadata.catalogVersion : CATALOG.metadata.catalogVersion);
+      setVisita(visitData);
       setLoaded(true);
     })();
   }, []);
@@ -568,6 +563,12 @@ export default function CasaSeguraApp() {
     }, 400);
   }, [ocupantes, respuestas, catalogVersion, navigationStack, loaded]);
 
+  useEffect(() => {
+    if (!loaded || !visita) return;
+    clearTimeout(visitTimer.current);
+    visitTimer.current = setTimeout(() => getInspectionStore().saveVisit(visita).catch((error) => setErrorDatos(error.message)), 300);
+    return () => clearTimeout(visitTimer.current);
+  }, [visita, loaded]);
   const navigate = (nextScreen, ambiente = null) => {
     const nextStack = pushAppRoute(window.history, navigationStack, { screen: nextScreen, ambiente });
     setNavigationStack(nextStack); setScreen(nextScreen); setAmbienteActivo(ambiente);
@@ -578,14 +579,28 @@ export default function CasaSeguraApp() {
     else navigate(fallbackScreen);
   };
 
-  const reset = () => {
-    if (!window.confirm('¿Borrar ocupantes y respuestas cargadas? No se puede deshacer.')) return;
-    setOcupantes([]); setRespuestas({}); setCatalogVersion(CATALOG.metadata.catalogVersion);
+  const reset = async () => {
+    if (!resetArmed) {
+      setResetArmed(true);
+      clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setResetArmed(false), 4500);
+      return;
+    }
+    clearTimeout(resetTimer.current); clearTimeout(saveTimer.current); clearTimeout(visitTimer.current);
+    setResetArmed(false); setLoaded(false);
+    const homeStack = [{ screen: 'home', ambiente: null }];
+    const freshVisit = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
+    for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation']) window.localStorage.removeItem(key);
+    try { const store = getInspectionStore(); await store.clearAll(); await store.saveVisit(freshVisit); setErrorDatos(''); }
+    catch (error) { setErrorDatos(`No se pudieron borrar todos los datos locales: ${error.message}`); }
+    restoreAppHistory(window.history, homeStack);
+    setNavigationStack(homeStack); setScreen('home'); setAmbienteActivo(null);
+    setOcupantes([]); setRespuestas({}); setCatalogVersion(CATALOG.metadata.catalogVersion); setVisita(freshVisit); setLoaded(true);
   };
 
   return (
     <div style={{ fontFamily: FONT_UI, background: PAPER, minHeight: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 18, overflow: 'hidden', border: `1px solid ${LINE}` }}>
-      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} onGo={(value) => navigate(value)} />}
+      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} />}
       {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
       {screen === 'lista' && (
         <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')}
@@ -601,7 +616,7 @@ export default function CasaSeguraApp() {
       )}
       {screen === 'home' && (
         <div style={{ padding: '0 16px 20px' }}>
-          <button onClick={reset} style={{ ...btnGhost, width: '100%', color: RED_DARK, borderColor: RED }}>Reiniciar caso</button>
+          <button onClick={reset} style={{ ...btnGhost, width: '100%', color: RED_DARK, borderColor: RED }}>{resetArmed ? 'Tocá de nuevo para confirmar el borrado' : 'Reiniciar caso'}</button>
         </div>
       )}    <div role="contentinfo" style={{ padding: '8px 10px', textAlign: 'center', fontFamily: FONT_MONO, fontSize: 9, color: MUTE, background: CARD, borderTop: `1px solid ${LINE}` }}>
       {COPYRIGHT}

@@ -28,3 +28,15 @@ describe('fotos de evidencia', () => {
     expect(photo.blob).not.toBe(original);
   });
 });
+describe('reinicio de inspección', () => {
+  it('borra notas, fotos y datos de visita juntos', async () => {
+    const store = createInMemoryInspectionStore();
+    await store.saveItemRecord({ idAmbienteInstancia: 'principal', idItem: '005-001', respuesta: 'No', nota: 'nota' });
+    await store.addPhoto({ id: 'p1', idAmbienteInstancia: 'principal', idItem: '005-001', blob: new Blob(['foto']) });
+    await store.saveVisit({ startedAt: '2026-11-20T12:30:00.000Z', clima: 'lluvia', luz: 'noche', nota: 'visita' });
+    await store.clearAll();
+    expect(await store.getItemRecord('principal', '005-001')).toBeNull();
+    expect(await store.listPhotos('principal', '005-001')).toEqual([]);
+    expect(await store.getVisit()).toBeNull();
+  });
+});

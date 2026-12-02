@@ -36621,16 +36621,10 @@
       flexShrink: 0
     } }, icon), /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, fontSize: 16, color: INK } }, children), sub && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 13, color: MUTE, marginTop: 2 } }, sub)), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: MUTE, fontSize: 18 } }, "\u203A"));
   }
-  function Home({ ocupantes, respuestas, onGo }) {
+  function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos }) {
     const totalAmb = AMBIENTES.length;
     const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: {
-      background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`,
-      borderRadius: 16,
-      padding: 20,
-      color: "#fff",
-      marginBottom: 20
-    } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: "#9FB6CC", textTransform: "uppercase" } }, "Prototipo de campo"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 } }, "Inspecci\xF3n en curso"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 18, marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, ocupantes.length), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ocupantes cargados")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, iniciados, "/", totalAmb), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ambientes iniciados")))), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F46A}", sub: ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : "Empez\xE1 por ac\xE1", onClick: () => onGo("ficha") }, "Ocupantes de la vivienda"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CB}", sub: "Eleg\xED un ambiente y respond\xE9 el checklist", onClick: () => onGo("lista") }, "Inspeccionar ambiente"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CA}", sub: "ICS real por ambiente, calculado al toque", onClick: () => onGo("resumen") }, "Ver resumen de la vivienda"), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Prototipo interactivo \u2014 simplificaci\xF3n deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas r\xE1pido para validar la l\xF3gica en campo."));
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: "#fff", marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: "#9FB6CC", textTransform: "uppercase" } }, "Prototipo de campo"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 } }, "Inspecci\xF3n en curso"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 18, marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, ocupantes.length), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ocupantes cargados")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, iniciados, "/", totalAmb), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ambientes iniciados")))), errorDatos && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", style: { padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 } }, errorDatos), /* @__PURE__ */ import_react.default.createElement("div", { style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 } }, "Datos de la visita (opcionales)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 } }, "Inicio autom\xE1tico: ", visita?.startedAt ? new Date(visita.startedAt).toLocaleString() : "pendiente"), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Clima"), /* @__PURE__ */ import_react.default.createElement("select", { value: visita?.clima || "", onChange: (event) => onVisitChange({ ...visita, clima: event.target.value }), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin especificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "seco" }, "Seco"), /* @__PURE__ */ import_react.default.createElement("option", { value: "lluvia" }, "Lluvia")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Luz"), /* @__PURE__ */ import_react.default.createElement("select", { value: visita?.luz || "", onChange: (event) => onVisitChange({ ...visita, luz: event.target.value }), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin especificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "d\xEDa" }, "D\xEDa"), /* @__PURE__ */ import_react.default.createElement("option", { value: "noche" }, "Noche")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Nota libre"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: visita?.nota || "", onChange: (event) => onVisitChange({ ...visita, nota: event.target.value }), rows: 2, placeholder: "Observaciones de la visita", style: { ...inp, resize: "vertical" } })), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F46A}", sub: ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : "Empez\xE1 por ac\xE1", onClick: () => onGo("ficha") }, "Ocupantes de la vivienda"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CB}", sub: "Eleg\xED un ambiente y respond\xE9 el checklist", onClick: () => onGo("lista") }, "Inspeccionar ambiente"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CA}", sub: "ICS real por ambiente, calculado al toque", onClick: () => onGo("resumen") }, "Ver resumen de la vivienda"), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Prototipo interactivo \u2014 simplificaci\xF3n deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas r\xE1pido para validar la l\xF3gica en campo."));
   }
   function FormPersona({ persona, onSave, onCancel }) {
     const [p, setP] = useState(persona || { id: uid(), nombre: "", edad: "", cond: {} });
@@ -36866,14 +36860,27 @@
     const [ocupantes, setOcupantes] = useState([]);
     const [respuestas, setRespuestas] = useState({});
     const [catalogVersion, setCatalogVersion] = useState(CATALOG.metadata.catalogVersion);
+    const [visita, setVisita] = useState(null);
+    const [errorDatos, setErrorDatos] = useState("");
+    const [resetArmed, setResetArmed] = useState(false);
     const [loaded, setLoaded] = useState(false);
     const saveTimer = useRef(null);
+    const visitTimer = useRef(null);
+    const resetTimer = useRef(null);
     useEffect(() => {
       (async () => {
         const o = await loadJSON("cs-ocupantes", []);
         const r = await loadJSON("cs-respuestas", {});
         const metadata = await loadJSON("cs-inspection-metadata", {});
         const navigation = await loadJSON("cs-navigation", null);
+        let visitData = { startedAt: (/* @__PURE__ */ new Date()).toISOString(), clima: "", luz: "", nota: "" };
+        try {
+          const store = getInspectionStore();
+          visitData = await store.getVisit() || visitData;
+          if (!visitData.id) await store.saveVisit(visitData);
+        } catch (error) {
+          setErrorDatos(error.message);
+        }
         const restoredStack = normalizeNavigationStack(navigation, AMBIENTES);
         const restoredRoute = restoredStack[restoredStack.length - 1];
         restoreAppHistory(window.history, restoredStack);
@@ -36883,6 +36890,7 @@
         setScreen(restoredRoute.screen);
         setAmbienteActivo(restoredRoute.ambiente);
         setCatalogVersion(metadata && metadata.catalogVersion ? metadata.catalogVersion : CATALOG.metadata.catalogVersion);
+        setVisita(visitData);
         setLoaded(true);
       })();
     }, []);
@@ -36909,6 +36917,12 @@
         saveJSON("cs-navigation", { stack: navigationStack });
       }, 400);
     }, [ocupantes, respuestas, catalogVersion, navigationStack, loaded]);
+    useEffect(() => {
+      if (!loaded || !visita) return;
+      clearTimeout(visitTimer.current);
+      visitTimer.current = setTimeout(() => getInspectionStore().saveVisit(visita).catch((error) => setErrorDatos(error.message)), 300);
+      return () => clearTimeout(visitTimer.current);
+    }, [visita, loaded]);
     const navigate = (nextScreen, ambiente = null) => {
       const nextStack = pushAppRoute(window.history, navigationStack, { screen: nextScreen, ambiente });
       setNavigationStack(nextStack);
@@ -36920,13 +36934,40 @@
       if (hasAppHistoryBack(window.history)) window.history.back();
       else navigate(fallbackScreen);
     };
-    const reset = () => {
-      if (!window.confirm("\xBFBorrar ocupantes y respuestas cargadas? No se puede deshacer.")) return;
+    const reset = async () => {
+      if (!resetArmed) {
+        setResetArmed(true);
+        clearTimeout(resetTimer.current);
+        resetTimer.current = setTimeout(() => setResetArmed(false), 4500);
+        return;
+      }
+      clearTimeout(resetTimer.current);
+      clearTimeout(saveTimer.current);
+      clearTimeout(visitTimer.current);
+      setResetArmed(false);
+      setLoaded(false);
+      const homeStack = [{ screen: "home", ambiente: null }];
+      const freshVisit = { startedAt: (/* @__PURE__ */ new Date()).toISOString(), clima: "", luz: "", nota: "" };
+      for (const key of ["cs-ocupantes", "cs-respuestas", "cs-inspection-metadata", "cs-navigation"]) window.localStorage.removeItem(key);
+      try {
+        const store = getInspectionStore();
+        await store.clearAll();
+        await store.saveVisit(freshVisit);
+        setErrorDatos("");
+      } catch (error) {
+        setErrorDatos(`No se pudieron borrar todos los datos locales: ${error.message}`);
+      }
+      restoreAppHistory(window.history, homeStack);
+      setNavigationStack(homeStack);
+      setScreen("home");
+      setAmbienteActivo(null);
       setOcupantes([]);
       setRespuestas({});
       setCatalogVersion(CATALOG.metadata.catalogVersion);
+      setVisita(freshVisit);
+      setLoaded(true);
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, background: PAPER, minHeight: "100%", maxWidth: 480, margin: "0 auto", borderRadius: 18, overflow: "hidden", border: `1px solid ${LINE}` } }, screen === "home" && /* @__PURE__ */ import_react.default.createElement(Home, { ocupantes, respuestas, onGo: (value) => navigate(value) }), screen === "ficha" && /* @__PURE__ */ import_react.default.createElement(Ficha, { ocupantes, setOcupantes, onBack: () => backTo("home") }), screen === "lista" && /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, background: PAPER, minHeight: "100%", maxWidth: 480, margin: "0 auto", borderRadius: 18, overflow: "hidden", border: `1px solid ${LINE}` } }, screen === "home" && /* @__PURE__ */ import_react.default.createElement(Home, { ocupantes, respuestas, visita, onVisitChange: setVisita, errorDatos, onGo: (value) => navigate(value) }), screen === "ficha" && /* @__PURE__ */ import_react.default.createElement(Ficha, { ocupantes, setOcupantes, onBack: () => backTo("home") }), screen === "lista" && /* @__PURE__ */ import_react.default.createElement(
       ListaAmbientes,
       {
         respuestas,
@@ -36951,7 +36992,7 @@
         onBack: () => backTo("home"),
         onOpenAmbiente: (a) => navigate("checklist", a)
       }
-    ), screen === "home" && /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: "0 16px 20px" } }, /* @__PURE__ */ import_react.default.createElement("button", { onClick: reset, style: { ...btnGhost, width: "100%", color: RED_DARK, borderColor: RED } }, "Reiniciar caso")), "    ", /* @__PURE__ */ import_react.default.createElement("div", { role: "contentinfo", style: { padding: "8px 10px", textAlign: "center", fontFamily: FONT_MONO, fontSize: 9, color: MUTE, background: CARD, borderTop: `1px solid ${LINE}` } }, COPYRIGHT));
+    ), screen === "home" && /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: "0 16px 20px" } }, /* @__PURE__ */ import_react.default.createElement("button", { onClick: reset, style: { ...btnGhost, width: "100%", color: RED_DARK, borderColor: RED } }, resetArmed ? "Toc\xE1 de nuevo para confirmar el borrado" : "Reiniciar caso")), "    ", /* @__PURE__ */ import_react.default.createElement("div", { role: "contentinfo", style: { padding: "8px 10px", textAlign: "center", fontFamily: FONT_MONO, fontSize: 9, color: MUTE, background: CARD, borderTop: `1px solid ${LINE}` } }, COPYRIGHT));
   }
   (0, import_client.createRoot)(document.getElementById("root")).render(import_react.default.createElement(CasaSeguraApp));
 })();
