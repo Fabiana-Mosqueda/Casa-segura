@@ -5,6 +5,7 @@ import catalogFactors from '../catalog/factores-mv.json';
 import { calculateICS } from '../engine/ics-engine.mjs';
 import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
 import { DEFAULT_INSTANCE_ID, getInspectionStore, processPhoto } from './inspection-data.mjs';
+import { summarizeCompletion } from './completion.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -297,17 +298,18 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
 /* ================= Lista de ambientes ================= */
 function statusFor(ambiente, inspection) {
   const result = inspection.porAmbiente[ambiente];
-  const answered = result.si + result.no + result.nc + result.noObservables + result.otros;
-  const tones = { SIN_DATOS: 'mute', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
-  const labels = { SIN_DATOS: 'Sin empezar', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
+  const metrics = summarizeCompletion(result);
+  const riskTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
+  const riskLabels = { SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', REQUIERE_VERIFICACION: 'Requiere verificación', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
+  const completionTones = { SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', INCOMPLETO: 'amber', REQUIERE_REVISION: 'amber', COMPLETO: 'green' };
   return {
-    total: result.total,
-    answered,
+    ...metrics,
     noCount: result.no,
     ics: result.ics,
     anyCCI: result.cciVeto,
-    tone: tones[result.estado],
-    label: result.cciVeto ? 'CRÍTICO (CCI)' : labels[result.estado],
+    tone: riskTones[metrics.riskStatus] || 'mute',
+    label: result.cciVeto ? 'CRÍTICO (CCI)' : riskLabels[metrics.riskStatus],
+    completionTone: completionTones[metrics.completionStatus],
   };
 }
 function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack }) {
@@ -326,12 +328,20 @@ function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack }) {
               overflow: 'hidden', cursor: 'pointer', padding: 0,
             }}>
               <div style={{ width: 6, background: barColor, flexShrink: 0 }} />
-              <div style={{ flex: 1, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
+              <div style={{ flex: 1, padding: '12px 14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK }}>{a}</div>
-                  <div style={{ fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 }}>{s.answered}/{s.total} respondidas</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
+                    {s.riskStatus !== s.completionStatus && <Chip tone={s.tone}>{s.label}</Chip>}
+                    <Chip tone={s.completionTone}>{s.completionLabel}</Chip>
+                  </div>
                 </div>
-                <Chip tone={s.tone}>{s.label}</Chip>
+                <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, rowGap: 3, marginTop: 7, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE }}>
+                  <span>Evaluadas {s.evaluadas}/{s.aplicables}</span>
+                  <span>N/C {s.noAplicables}</span>
+                  <span>N/O {s.noObservadas}</span>
+                  <span>Pendientes {s.pendientes}</span>
+                </div>
               </div>
             </button>
           );
@@ -340,7 +350,6 @@ function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack }) {
     </div>
   );
 }
-
 /* ================= Checklist de un ambiente ================= */
 const OPCIONES = [
   { value: 'Sí', label: 'Sin peligro' },
@@ -463,10 +472,20 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
 function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
   const inspection = useMemo(() => calculateAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
   const rows = AMBIENTES.map((a) => ({ a, ...statusFor(a, inspection) }));
+  const totals = rows.reduce((sum, row) => ({
+    total: sum.total + row.total,
+    si: sum.si + row.evaluadas - row.noCount,
+    no: sum.no + row.noCount,
+    nc: sum.nc + row.noAplicables,
+    noObservables: sum.noObservables + row.noObservadas,
+    otros: sum.otros + row.otros,
+    pendientes: sum.pendientes + row.pendientes,
+  }), { total: 0, si: 0, no: 0, nc: 0, noObservables: 0, otros: 0, pendientes: 0 });
   const globalCCI = inspection.vivienda.cciVeto;
-  const homeTones = { SIN_DATOS: 'mute', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
-  const globalTone = homeTones[inspection.vivienda.estado];
-  const globalLabel = { red: 'CRÍTICO', amber: 'MODERADO', green: 'CONTROLADO', mute: 'SIN DATOS AÚN' }[globalTone];
+  const globalStatus = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: globalCCI });
+  const homeTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
+  const globalTone = homeTones[globalStatus.riskStatus] || 'mute';
+  const globalLabel = { SIN_DATOS: 'Sin datos aún', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', REQUIERE_VERIFICACION: 'Requiere verificación', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' }[globalStatus.riskStatus];
   const bg = { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[globalTone];
   return (
     <div>
@@ -475,22 +494,27 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
         <div style={{ background: bg, borderRadius: 14, padding: 18, color: '#fff', marginBottom: 16 }}>
           <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', opacity: 0.85 }}>Estado general</div>
           <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, marginTop: 2 }}>{globalLabel}</div>
+          <div style={{ marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, lineHeight: 1.7 }}>Evaluadas {globalStatus.evaluadas}/{globalStatus.aplicables} · N/C {globalStatus.noAplicables} · N/O {globalStatus.noObservadas} · Pendientes {globalStatus.pendientes}</div>
+          {globalStatus.completionStatus !== 'COMPLETO' && globalStatus.completionStatus !== 'SIN_ITEMS_APLICABLES' && <div style={{ marginTop: 8, fontFamily: FONT_UI, fontSize: 13, fontWeight: 700 }}>Evaluación: {globalStatus.completionLabel}</div>}
           {globalCCI && <div style={{ fontFamily: FONT_UI, fontSize: 13, marginTop: 6, opacity: 0.95 }}>Hay al menos un hallazgo con Condición Crítica Inmediata — reportalo de inmediato, no esperes al informe.</div>}
         </div>
 
         {rows.map((r) => (
-          <div key={r.a} onClick={() => onOpenAmbiente(r.a)} style={{
-            background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div key={r.a} onClick={() => onOpenAmbiente(r.a)} style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK }}>{r.a}</div>
-              <Chip tone={r.tone}>{r.label}</Chip>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
+                {r.riskStatus !== r.completionStatus && <Chip tone={r.tone}>{r.label}</Chip>}
+                <Chip tone={r.completionTone}>{r.completionLabel}</Chip>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 16, marginTop: 8, fontFamily: FONT_MONO, fontSize: 12.5, color: MUTE }}>
-              <span>{r.answered}/{r.total} resp.</span>
-              <span>{r.noCount} hallazgo(s)</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE }}>
+              <span>Evaluadas {r.evaluadas}/{r.aplicables}</span>
+              <span>N/C {r.noAplicables}</span>
+              <span>N/O {r.noObservadas}</span>
+              <span>Pendientes {r.pendientes}</span>
+              <span>{r.noCount} hay peligro</span>
               {!r.anyCCI && <span>ICS real: {r.ics.toFixed(1)}</span>}
-              {r.answered < r.total && r.answered > 0 && <span style={{ color: AMBER }}>⚠ incompleto</span>}
             </div>
           </div>
         ))}
@@ -503,7 +527,6 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
     </div>
   );
 }
-
 /* ================= App ================= */
 export default function CasaSeguraApp() {
   const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen

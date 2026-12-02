@@ -14,7 +14,14 @@ source = source.replace(/const (NAVY|NAVY_DARK|PAPER|CARD|INK|MUTE|LINE|GREEN|GR
 source = source.replaceAll("'#EEECE4'", "'var(--mutebg)'")
   .replaceAll("'#EFEAE0'", "'var(--notebg)'")
   .replaceAll("'#D8D5C9'", "'var(--bar0)'");
-source = source.replace(/^import React[^\n]*\r?\n/m, '');
+const reactImport = /^import React, \{([^}]+)\} from 'react';\r?\n/m;
+const reactImportMatch = source.match(reactImport);
+if (!reactImportMatch) throw new Error('No se encontró el import de React y sus hooks en CasaSeguraApp.jsx.');
+const importedHooks = reactImportMatch[1].split(',').map((hook) => hook.trim());
+for (const requiredHook of ['useState', 'useEffect', 'useMemo', 'useRef']) {
+  if (!importedHooks.includes(requiredHook)) throw new Error(`Falta el hook ${requiredHook} en el import de React.`);
+}
+source = source.replace(reactImport, `const { ${importedHooks.join(', ')} } = React;\n`);
 const entry = `import React from 'react';
 import { createRoot } from 'react-dom/client';
 ${source}

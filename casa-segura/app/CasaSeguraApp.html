@@ -755,9 +755,9 @@
               return children;
             }
             var result = [];
-            var count = 0;
+            var count2 = 0;
             mapIntoArray(children, result, "", "", function(child) {
-              return func.call(context, child, count++);
+              return func.call(context, child, count2++);
             });
             return result;
           }
@@ -36454,7 +36454,53 @@
     return sharedStore;
   }
 
+  // app/completion.mjs
+  var count = (value) => Number.isFinite(value) && value > 0 ? value : 0;
+  function summarizeCompletion(result) {
+    const total = count(result.total);
+    const si = count(result.si);
+    const no = count(result.no);
+    const noAplicables = count(result.nc);
+    const noObservadas = count(result.noObservables);
+    const otros = count(result.otros);
+    const pendientes = count(result.pendientes);
+    const evaluadas = si + no;
+    const aplicables = Math.max(0, total - noAplicables);
+    let completionStatus;
+    if (aplicables === 0) completionStatus = "SIN_ITEMS_APLICABLES";
+    else if (noObservadas > 0) completionStatus = "REQUIERE_VERIFICACION";
+    else if (pendientes > 0) completionStatus = "INCOMPLETO";
+    else if (otros > 0) completionStatus = "REQUIERE_REVISION";
+    else completionStatus = "COMPLETO";
+    let riskStatus;
+    if (result.cciVeto) riskStatus = "CRITICO";
+    else if (evaluadas > 0) riskStatus = result.estado;
+    else if (aplicables === 0) riskStatus = "SIN_ITEMS_APLICABLES";
+    else if (noObservadas > 0) riskStatus = "REQUIERE_VERIFICACION";
+    else riskStatus = "SIN_EVALUAR";
+    const completionLabels = {
+      SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables",
+      REQUIERE_VERIFICACION: "Requiere verificaci\xF3n",
+      INCOMPLETO: "Incompleto",
+      REQUIERE_REVISION: "Revisi\xF3n requerida",
+      COMPLETO: "Completo"
+    };
+    return {
+      total,
+      aplicables,
+      evaluadas,
+      noAplicables,
+      noObservadas,
+      pendientes,
+      otros,
+      completionStatus,
+      completionLabel: completionLabels[completionStatus],
+      riskStatus
+    };
+  }
+
   // app/entry.jsx
+  var { useState, useEffect, useMemo, useRef } = import_react.default;
   var CATALOG = { metadata: metadata_default, items: items_default, factoresMV: factores_mv_default };
   var APP_CATALOG = { ...CATALOG, items: items_default.filter((item) => item.tipo === "HALLAZGO") };
   var DATA = APP_CATALOG.items.map((item) => ({
@@ -36696,17 +36742,18 @@
   }
   function statusFor(ambiente, inspection) {
     const result = inspection.porAmbiente[ambiente];
-    const answered = result.si + result.no + result.nc + result.noObservables + result.otros;
-    const tones = { SIN_DATOS: "mute", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
-    const labels = { SIN_DATOS: "Sin empezar", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" };
+    const metrics = summarizeCompletion(result);
+    const riskTones = { SIN_DATOS: "mute", SIN_EVALUAR: "mute", SIN_ITEMS_APLICABLES: "mute", REQUIERE_VERIFICACION: "amber", REVISION_REQUERIDA: "amber", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
+    const riskLabels = { SIN_DATOS: "Sin empezar", SIN_EVALUAR: "Sin evaluar", SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables", REQUIERE_VERIFICACION: "Requiere verificaci\xF3n", REVISION_REQUERIDA: "Revisi\xF3n requerida", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" };
+    const completionTones = { SIN_ITEMS_APLICABLES: "mute", REQUIERE_VERIFICACION: "amber", INCOMPLETO: "amber", REQUIERE_REVISION: "amber", COMPLETO: "green" };
     return {
-      total: result.total,
-      answered,
+      ...metrics,
       noCount: result.no,
       ics: result.ics,
       anyCCI: result.cciVeto,
-      tone: tones[result.estado],
-      label: result.cciVeto ? "CR\xCDTICO (CCI)" : labels[result.estado]
+      tone: riskTones[metrics.riskStatus] || "mute",
+      label: result.cciVeto ? "CR\xCDTICO (CCI)" : riskLabels[metrics.riskStatus],
+      completionTone: completionTones[metrics.completionStatus]
     };
   }
   function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack }) {
@@ -36727,7 +36774,7 @@
         overflow: "hidden",
         cursor: "pointer",
         padding: 0
-      } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { width: 6, background: barColor, flexShrink: 0 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1, padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK } }, a), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 } }, s.answered, "/", s.total, " respondidas")), /* @__PURE__ */ import_react.default.createElement(Chip, { tone: s.tone }, s.label)));
+      } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { width: 6, background: barColor, flexShrink: 0 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1, padding: "12px 14px" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK } }, a), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 } }, s.riskStatus !== s.completionStatus && /* @__PURE__ */ import_react.default.createElement(Chip, { tone: s.tone }, s.label), /* @__PURE__ */ import_react.default.createElement(Chip, { tone: s.completionTone }, s.completionLabel))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", columnGap: 10, rowGap: 3, marginTop: 7, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE } }, /* @__PURE__ */ import_react.default.createElement("span", null, "Evaluadas ", s.evaluadas, "/", s.aplicables), /* @__PURE__ */ import_react.default.createElement("span", null, "N/C ", s.noAplicables), /* @__PURE__ */ import_react.default.createElement("span", null, "N/O ", s.noObservadas), /* @__PURE__ */ import_react.default.createElement("span", null, "Pendientes ", s.pendientes))));
     })));
   }
   var OPCIONES = [
@@ -36839,19 +36886,22 @@
   function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
     const inspection = useMemo(() => calculateAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
     const rows = AMBIENTES.map((a) => ({ a, ...statusFor(a, inspection) }));
+    const totals = rows.reduce((sum, row) => ({
+      total: sum.total + row.total,
+      si: sum.si + row.evaluadas - row.noCount,
+      no: sum.no + row.noCount,
+      nc: sum.nc + row.noAplicables,
+      noObservables: sum.noObservables + row.noObservadas,
+      otros: sum.otros + row.otros,
+      pendientes: sum.pendientes + row.pendientes
+    }), { total: 0, si: 0, no: 0, nc: 0, noObservables: 0, otros: 0, pendientes: 0 });
     const globalCCI = inspection.vivienda.cciVeto;
-    const homeTones = { SIN_DATOS: "mute", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
-    const globalTone = homeTones[inspection.vivienda.estado];
-    const globalLabel = { red: "CR\xCDTICO", amber: "MODERADO", green: "CONTROLADO", mute: "SIN DATOS A\xDAN" }[globalTone];
+    const globalStatus = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: globalCCI });
+    const homeTones = { SIN_DATOS: "mute", SIN_EVALUAR: "mute", SIN_ITEMS_APLICABLES: "mute", REQUIERE_VERIFICACION: "amber", REVISION_REQUERIDA: "amber", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
+    const globalTone = homeTones[globalStatus.riskStatus] || "mute";
+    const globalLabel = { SIN_DATOS: "Sin datos a\xFAn", SIN_EVALUAR: "Sin evaluar", SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables", REQUIERE_VERIFICACION: "Requiere verificaci\xF3n", REVISION_REQUERIDA: "Revisi\xF3n requerida", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" }[globalStatus.riskStatus];
     const bg = { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[globalTone];
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement(TopBar, { title: "Resumen de la vivienda", onBack }), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: bg, borderRadius: 14, padding: 18, color: "#fff", marginBottom: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase", opacity: 0.85 } }, "Estado general"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, marginTop: 2 } }, globalLabel), globalCCI && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 13, marginTop: 6, opacity: 0.95 } }, "Hay al menos un hallazgo con Condici\xF3n Cr\xEDtica Inmediata \u2014 reportalo de inmediato, no esperes al informe.")), rows.map((r) => /* @__PURE__ */ import_react.default.createElement("div", { key: r.a, onClick: () => onOpenAmbiente(r.a), style: {
-      background: CARD,
-      border: `1px solid ${LINE}`,
-      borderRadius: 12,
-      padding: 14,
-      marginBottom: 10,
-      cursor: "pointer"
-    } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK } }, r.a), /* @__PURE__ */ import_react.default.createElement(Chip, { tone: r.tone }, r.label)), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 16, marginTop: 8, fontFamily: FONT_MONO, fontSize: 12.5, color: MUTE } }, /* @__PURE__ */ import_react.default.createElement("span", null, r.answered, "/", r.total, " resp."), /* @__PURE__ */ import_react.default.createElement("span", null, r.noCount, " hallazgo(s)"), !r.anyCCI && /* @__PURE__ */ import_react.default.createElement("span", null, "ICS real: ", r.ics.toFixed(1)), r.answered < r.total && r.answered > 0 && /* @__PURE__ */ import_react.default.createElement("span", { style: { color: AMBER } }, "\u26A0 incompleto")))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Umbrales de sem\xE1foro (provisionales, a calibrar con el piloto): 0 hallazgos = Controlado \xB7 ICS \u2264 20 = Moderado \xB7 ICS > 20 = Cr\xEDtico \xB7 cualquier CCI = Cr\xEDtico autom\xE1tico, sin importar la suma.")));
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement(TopBar, { title: "Resumen de la vivienda", onBack }), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: bg, borderRadius: 14, padding: 18, color: "#fff", marginBottom: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase", opacity: 0.85 } }, "Estado general"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, marginTop: 2 } }, globalLabel), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, lineHeight: 1.7 } }, "Evaluadas ", globalStatus.evaluadas, "/", globalStatus.aplicables, " \xB7 N/C ", globalStatus.noAplicables, " \xB7 N/O ", globalStatus.noObservadas, " \xB7 Pendientes ", globalStatus.pendientes), globalStatus.completionStatus !== "COMPLETO" && globalStatus.completionStatus !== "SIN_ITEMS_APLICABLES" && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, fontFamily: FONT_UI, fontSize: 13, fontWeight: 700 } }, "Evaluaci\xF3n: ", globalStatus.completionLabel), globalCCI && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 13, marginTop: 6, opacity: 0.95 } }, "Hay al menos un hallazgo con Condici\xF3n Cr\xEDtica Inmediata \u2014 reportalo de inmediato, no esperes al informe.")), rows.map((r) => /* @__PURE__ */ import_react.default.createElement("div", { key: r.a, onClick: () => onOpenAmbiente(r.a), style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: "pointer" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK } }, r.a), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 } }, r.riskStatus !== r.completionStatus && /* @__PURE__ */ import_react.default.createElement(Chip, { tone: r.tone }, r.label), /* @__PURE__ */ import_react.default.createElement(Chip, { tone: r.completionTone }, r.completionLabel))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 10, marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE } }, /* @__PURE__ */ import_react.default.createElement("span", null, "Evaluadas ", r.evaluadas, "/", r.aplicables), /* @__PURE__ */ import_react.default.createElement("span", null, "N/C ", r.noAplicables), /* @__PURE__ */ import_react.default.createElement("span", null, "N/O ", r.noObservadas), /* @__PURE__ */ import_react.default.createElement("span", null, "Pendientes ", r.pendientes), /* @__PURE__ */ import_react.default.createElement("span", null, r.noCount, " hay peligro"), !r.anyCCI && /* @__PURE__ */ import_react.default.createElement("span", null, "ICS real: ", r.ics.toFixed(1))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Umbrales de sem\xE1foro (provisionales, a calibrar con el piloto): 0 hallazgos = Controlado \xB7 ICS \u2264 20 = Moderado \xB7 ICS > 20 = Cr\xEDtico \xB7 cualquier CCI = Cr\xEDtico autom\xE1tico, sin importar la suma.")));
   }
   function CasaSeguraApp() {
     const [screen, setScreen] = useState("home");
