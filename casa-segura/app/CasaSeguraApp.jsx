@@ -4,6 +4,7 @@ import catalogItems from '../catalog/items.json';
 import catalogFactors from '../catalog/factores-mv.json';
 import { calculateICS } from '../engine/ics-engine.mjs';
 import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
+import { DEFAULT_INSTANCE_ID, getInspectionStore } from './inspection-data.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -361,9 +362,31 @@ const OPCIONES = [
   { value: 'N/O', label: 'N/O' },
 ];
 
-function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
+function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion }) {
   const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
   const r = respuestas[ambiente] || {};
+  const [notas, setNotas] = useState({});
+  const [errorDatos, setErrorDatos] = useState('');
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const store = await getInspectionStore();
+        const records = await Promise.all(items.map((item) => store.getItemRecord(DEFAULT_INSTANCE_ID, item.id)));
+        if (active) setNotas(Object.fromEntries(records.filter(Boolean).map((record) => [Number(record.idItem.slice(record.idItem.indexOf('-') + 1)), record.nota || ''])));
+      } catch (error) { if (active) setErrorDatos(error.message); }
+    })();
+    return () => { active = false; };
+  }, [items]);
+  const saveNote = async (codigo, nota) => {
+    setNotas((previous) => ({ ...previous, [codigo]: nota }));
+    const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
+    try {
+      const store = await getInspectionStore();
+      await store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: r[codigo] || null, nota, catalogVersion });
+      setErrorDatos('');
+    } catch (error) { setErrorDatos(error.message); }
+  };
   const setResp = (codigo, val) => {
     setRespuestas((prev) => {
       const values = { ...(prev[ambiente] || {}) };
@@ -374,11 +397,15 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
       else delete next[ambiente];
       return next;
     });
+    const answer = r[codigo] === val ? null : val;
+    const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
+    getInspectionStore().then((store) => store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, nota: notas[codigo] || '', catalogVersion })).catch((error) => setErrorDatos(error.message));
   };
   return (
     <div>
       <TopBar title={ambiente} onBack={onBack} />
       <div style={{ padding: '10px 16px 100px' }}>
+        {errorDatos && <div role="alert" style={{ fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 }}>{errorDatos}</div>}
         {items.map((it) => {
           const val = r[it.c];
           return (
@@ -407,6 +434,8 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
                   );
                 })}
               </div>
+              <label style={{ ...lbl, marginTop: 12 }}>Nota (opcional)</label>
+              <textarea value={notas[it.c] || ''} onChange={(event) => saveNote(it.c, event.target.value)} rows={2} placeholder="Observación del ítem" style={{ ...inp, resize: 'vertical' }} />
             </div>
           );
         })}
@@ -535,7 +564,7 @@ export default function CasaSeguraApp() {
           onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
-        <ChecklistAmbiente ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas}
+        <ChecklistAmbiente ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion}
           onBack={() => backTo('lista')} />
       )}
       {screen === 'resumen' && (

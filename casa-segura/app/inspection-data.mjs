@@ -1,0 +1,52 @@
+export const DEFAULT_INSTANCE_ID = 'principal';
+export const MAX_PHOTOS_PER_ITEM = 3;
+const DATABASE_NAME = 'casa-segura-inspection';
+const DATABASE_VERSION = 1;
+const STORE_ITEMS = 'items';
+const STORE_PHOTOS = 'photos';
+const STORE_VISITS = 'visits';
+
+export function itemRecordKey(idAmbienteInstancia, idItem) {
+  if (!idAmbienteInstancia || !idItem) throw new Error('Se requieren idAmbienteInstancia e idItem.');
+  return JSON.stringify([String(idAmbienteInstancia), String(idItem)]);
+}
+function ensureItemRecord(record) {
+  const idAmbienteInstancia = record.idAmbienteInstancia || DEFAULT_INSTANCE_ID;
+  const idItem = String(record.idItem || '');
+  return { ...record, idAmbienteInstancia, idItem, key: itemRecordKey(idAmbienteInstancia, idItem), nota: String(record.nota || ''), respuesta: record.respuesta ?? null };
+}
+export function createInMemoryInspectionStore() {
+  const items = new Map(); const photos = new Map(); let visit = null;
+  return {
+    async getItemRecord(instanceId, itemId) { return items.get(itemRecordKey(instanceId, itemId)) || null; },
+    async saveItemRecord(record) { const value = ensureItemRecord(record); items.set(value.key, { ...(items.get(value.key) || {}), ...value }); return items.get(value.key); },
+    async listPhotos(instanceId, itemId) { const key = itemRecordKey(instanceId, itemId); return [...photos.values()].filter((photo) => photo.itemKey === key); },
+    async addPhoto(photo) { const itemKey = itemRecordKey(photo.idAmbienteInstancia, photo.idItem); if ([...photos.values()].filter((entry) => entry.itemKey === itemKey).length >= MAX_PHOTOS_PER_ITEM) throw new Error('Se permiten hasta 3 fotos por ítem.'); const saved = { ...photo, itemKey }; photos.set(saved.id, saved); return saved; },
+    async deletePhoto(id) { photos.delete(id); },
+    async getVisit() { return visit; },
+    async saveVisit(value) { visit = { ...value, id: 'principal' }; return visit; },
+    async clearAll() { items.clear(); photos.clear(); visit = null; },
+  };
+}
+function requestResult(request) { return new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error || new Error('Error de IndexedDB.')); }); }
+function transactionResult(tx) { return new Promise((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error || new Error('Error en la transacción IndexedDB.')); tx.onabort = () => reject(tx.error || new Error('Transacción IndexedDB cancelada.')); }); }
+export function createIndexedDbInspectionStore(indexedDBApi = globalThis.indexedDB) {
+  if (!indexedDBApi) throw new Error('IndexedDB no está disponible en este navegador.');
+  const database = new Promise((resolve, reject) => {
+    const request = indexedDBApi.open(DATABASE_NAME, DATABASE_VERSION);
+    request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains(STORE_ITEMS)) db.createObjectStore(STORE_ITEMS, { keyPath: 'key' }); if (!db.objectStoreNames.contains(STORE_PHOTOS)) { const store = db.createObjectStore(STORE_PHOTOS, { keyPath: 'id' }); store.createIndex('itemKey', 'itemKey', { unique: false }); } if (!db.objectStoreNames.contains(STORE_VISITS)) db.createObjectStore(STORE_VISITS, { keyPath: 'id' }); };
+    request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error || new Error('No se pudo abrir IndexedDB.'));
+  });
+  return {
+    async getItemRecord(instanceId, itemId) { const db = await database; const tx = db.transaction(STORE_ITEMS, 'readonly'); const done = transactionResult(tx); const value = await requestResult(tx.objectStore(STORE_ITEMS).get(itemRecordKey(instanceId, itemId))); await done; return value || null; },
+    async saveItemRecord(record) { const db = await database; const tx = db.transaction(STORE_ITEMS, 'readwrite'); const done = transactionResult(tx); const store = tx.objectStore(STORE_ITEMS); const value = ensureItemRecord(record); const get = store.get(value.key); get.onsuccess = () => store.put({ ...(get.result || {}), ...value }); await done; return this.getItemRecord(value.idAmbienteInstancia, value.idItem); },
+    async listPhotos(instanceId, itemId) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readonly'); const done = transactionResult(tx); const values = await requestResult(tx.objectStore(STORE_PHOTOS).index('itemKey').getAll(itemRecordKey(instanceId, itemId))); await done; return values; },
+    async addPhoto(photo) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readwrite'); const done = transactionResult(tx); const store = tx.objectStore(STORE_PHOTOS); const itemKey = itemRecordKey(photo.idAmbienteInstancia, photo.idItem); let full = false; const get = store.index('itemKey').getAll(itemKey); get.onsuccess = () => { if (get.result.length >= MAX_PHOTOS_PER_ITEM) full = true; else store.put({ ...photo, itemKey }); }; await done; if (full) throw new Error('Se permiten hasta 3 fotos por ítem.'); return { ...photo, itemKey }; },
+    async deletePhoto(id) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readwrite'); const done = transactionResult(tx); tx.objectStore(STORE_PHOTOS).delete(id); await done; },
+    async getVisit() { const db = await database; const tx = db.transaction(STORE_VISITS, 'readonly'); const done = transactionResult(tx); const value = await requestResult(tx.objectStore(STORE_VISITS).get('principal')); await done; return value || null; },
+    async saveVisit(value) { const db = await database; const tx = db.transaction(STORE_VISITS, 'readwrite'); const done = transactionResult(tx); const saved = { ...value, id: 'principal' }; tx.objectStore(STORE_VISITS).put(saved); await done; return saved; },
+    async clearAll() { const db = await database; const tx = db.transaction([STORE_ITEMS, STORE_PHOTOS, STORE_VISITS], 'readwrite'); const done = transactionResult(tx); for (const name of [STORE_ITEMS, STORE_PHOTOS, STORE_VISITS]) tx.objectStore(name).clear(); await done; },
+  };
+}
+let sharedStore;
+export function getInspectionStore() { if (!sharedStore) sharedStore = createIndexedDbInspectionStore(); return sharedStore; }
