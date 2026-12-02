@@ -36291,6 +36291,169 @@
     return history?.state?.app === APP_STATE_KEY && history.state.index > 0;
   }
 
+  // app/inspection-data.mjs
+  var DEFAULT_INSTANCE_ID = "principal";
+  var MAX_PHOTOS_PER_ITEM = 3;
+  var DATABASE_NAME = "casa-segura-inspection";
+  var DATABASE_VERSION = 1;
+  var STORE_ITEMS = "items";
+  var STORE_PHOTOS = "photos";
+  var STORE_VISITS = "visits";
+  function itemRecordKey(idAmbienteInstancia, idItem) {
+    if (!idAmbienteInstancia || !idItem) throw new Error("Se requieren idAmbienteInstancia e idItem.");
+    return JSON.stringify([String(idAmbienteInstancia), String(idItem)]);
+  }
+  function ensureItemRecord(record) {
+    const idAmbienteInstancia = record.idAmbienteInstancia || DEFAULT_INSTANCE_ID;
+    const idItem = String(record.idItem || "");
+    return { ...record, idAmbienteInstancia, idItem, key: itemRecordKey(idAmbienteInstancia, idItem), nota: String(record.nota || ""), respuesta: record.respuesta ?? null };
+  }
+  function requestResult(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Error de IndexedDB."));
+    });
+  }
+  function transactionResult(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("Error en la transacci\xF3n IndexedDB."));
+      tx.onabort = () => reject(tx.error || new Error("Transacci\xF3n IndexedDB cancelada."));
+    });
+  }
+  function createIndexedDbInspectionStore(indexedDBApi = globalThis.indexedDB) {
+    if (!indexedDBApi) throw new Error("IndexedDB no est\xE1 disponible en este navegador.");
+    const database = new Promise((resolve, reject) => {
+      const request = indexedDBApi.open(DATABASE_NAME, DATABASE_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_ITEMS)) db.createObjectStore(STORE_ITEMS, { keyPath: "key" });
+        if (!db.objectStoreNames.contains(STORE_PHOTOS)) {
+          const store = db.createObjectStore(STORE_PHOTOS, { keyPath: "id" });
+          store.createIndex("itemKey", "itemKey", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_VISITS)) db.createObjectStore(STORE_VISITS, { keyPath: "id" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("No se pudo abrir IndexedDB."));
+    });
+    return {
+      async getItemRecord(instanceId, itemId) {
+        const db = await database;
+        const tx = db.transaction(STORE_ITEMS, "readonly");
+        const done = transactionResult(tx);
+        const value = await requestResult(tx.objectStore(STORE_ITEMS).get(itemRecordKey(instanceId, itemId)));
+        await done;
+        return value || null;
+      },
+      async saveItemRecord(record) {
+        const db = await database;
+        const tx = db.transaction(STORE_ITEMS, "readwrite");
+        const done = transactionResult(tx);
+        const store = tx.objectStore(STORE_ITEMS);
+        const value = ensureItemRecord(record);
+        const get = store.get(value.key);
+        get.onsuccess = () => store.put({ ...get.result || {}, ...value });
+        await done;
+        return this.getItemRecord(value.idAmbienteInstancia, value.idItem);
+      },
+      async listPhotos(instanceId, itemId) {
+        const db = await database;
+        const tx = db.transaction(STORE_PHOTOS, "readonly");
+        const done = transactionResult(tx);
+        const values = await requestResult(tx.objectStore(STORE_PHOTOS).index("itemKey").getAll(itemRecordKey(instanceId, itemId)));
+        await done;
+        return values;
+      },
+      async addPhoto(photo) {
+        const db = await database;
+        const tx = db.transaction(STORE_PHOTOS, "readwrite");
+        const done = transactionResult(tx);
+        const store = tx.objectStore(STORE_PHOTOS);
+        const itemKey = itemRecordKey(photo.idAmbienteInstancia, photo.idItem);
+        let full = false;
+        const get = store.index("itemKey").getAll(itemKey);
+        get.onsuccess = () => {
+          if (get.result.length >= MAX_PHOTOS_PER_ITEM) full = true;
+          else store.put({ ...photo, itemKey });
+        };
+        await done;
+        if (full) throw new Error("Se permiten hasta 3 fotos por \xEDtem.");
+        return { ...photo, itemKey };
+      },
+      async deletePhoto(id) {
+        const db = await database;
+        const tx = db.transaction(STORE_PHOTOS, "readwrite");
+        const done = transactionResult(tx);
+        tx.objectStore(STORE_PHOTOS).delete(id);
+        await done;
+      },
+      async getVisit() {
+        const db = await database;
+        const tx = db.transaction(STORE_VISITS, "readonly");
+        const done = transactionResult(tx);
+        const value = await requestResult(tx.objectStore(STORE_VISITS).get("principal"));
+        await done;
+        return value || null;
+      },
+      async saveVisit(value) {
+        const db = await database;
+        const tx = db.transaction(STORE_VISITS, "readwrite");
+        const done = transactionResult(tx);
+        const saved = { ...value, id: "principal" };
+        tx.objectStore(STORE_VISITS).put(saved);
+        await done;
+        return saved;
+      },
+      async clearAll() {
+        const db = await database;
+        const tx = db.transaction([STORE_ITEMS, STORE_PHOTOS, STORE_VISITS], "readwrite");
+        const done = transactionResult(tx);
+        for (const name of [STORE_ITEMS, STORE_PHOTOS, STORE_VISITS]) tx.objectStore(name).clear();
+        await done;
+      }
+    };
+  }
+  async function processPhoto(file, {
+    idAmbienteInstancia = DEFAULT_INSTANCE_ID,
+    idItem,
+    catalogVersion,
+    createImageBitmapFn = globalThis.createImageBitmap,
+    createCanvasFn = () => document.createElement("canvas"),
+    cryptoApi = globalThis.crypto,
+    now = () => /* @__PURE__ */ new Date(),
+    idFactory = () => cryptoApi.randomUUID()
+  } = {}) {
+    if (!idItem || !catalogVersion) throw new Error("Faltan el ID del \xEDtem o la versi\xF3n del cat\xE1logo.");
+    if (!file?.type?.startsWith("image/")) throw new Error("Eleg\xED una imagen.");
+    if (!createImageBitmapFn || !cryptoApi?.subtle) throw new Error("Este navegador no permite procesar la foto de forma segura.");
+    const bitmap = await createImageBitmapFn(file);
+    try {
+      const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = createCanvasFn();
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("No se pudo preparar la imagen.");
+      context.drawImage(bitmap, 0, 0, width, height);
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((value) => value ? resolve(value) : reject(new Error("No se pudo comprimir la foto.")), "image/jpeg", 0.7);
+      });
+      const digest = await cryptoApi.subtle.digest("SHA-256", await blob.arrayBuffer());
+      const hashSha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      return { id: idFactory(), idAmbienteInstancia, idItem: String(idItem), catalogVersion, fechaHora: now().toISOString(), hashSha256, mimeType: "image/jpeg", width, height, blob };
+    } finally {
+      bitmap.close?.();
+    }
+  }
+  var sharedStore;
+  function getInspectionStore() {
+    if (!sharedStore) sharedStore = createIndexedDbInspectionStore();
+    return sharedStore;
+  }
+
   // app/entry.jsx
   var CATALOG = { metadata: metadata_default, items: items_default, factoresMV: factores_mv_default };
   var APP_CATALOG = { ...CATALOG, items: items_default.filter((item) => item.tipo === "HALLAZGO") };
@@ -36579,9 +36742,56 @@
     { value: "N/C", label: "N/C" },
     { value: "N/O", label: "N/O" }
   ];
-  function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack }) {
+  function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion }) {
     const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
     const r = respuestas[ambiente] || {};
+    const [notas, setNotas] = useState({});
+    const [fotos, setFotos] = useState({});
+    const [errorDatos, setErrorDatos] = useState("");
+    const previewUrls = useRef([]);
+    useEffect(() => () => previewUrls.current.forEach((url) => URL.revokeObjectURL(url)), []);
+    useEffect(() => {
+      let active = true;
+      (async () => {
+        const urls = [];
+        try {
+          const store = await getInspectionStore();
+          const records = await Promise.all(items.map((item) => store.getItemRecord(DEFAULT_INSTANCE_ID, item.id)));
+          const photoGroups = await Promise.all(items.map((item) => store.listPhotos(DEFAULT_INSTANCE_ID, item.id)));
+          const photoMap = {};
+          photoGroups.forEach((group, index) => {
+            const codigo = items[index].c;
+            photoMap[codigo] = group.map((photo) => {
+              const previewUrl = URL.createObjectURL(photo.blob);
+              urls.push(previewUrl);
+              previewUrls.current.push(previewUrl);
+              return { ...photo, previewUrl };
+            });
+          });
+          if (active) {
+            setNotas(Object.fromEntries(records.filter(Boolean).map((record) => [Number(record.idItem.slice(record.idItem.indexOf("-") + 1)), record.nota || ""])));
+            setFotos(photoMap);
+            setErrorDatos("");
+          } else urls.forEach((url) => URL.revokeObjectURL(url));
+        } catch (error) {
+          if (active) setErrorDatos(error.message);
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }, [items]);
+    const saveNote = async (codigo, nota) => {
+      setNotas((previous) => ({ ...previous, [codigo]: nota }));
+      const idItem = RESPONSE_IDS.get(ambiente + "::" + codigo);
+      try {
+        const store = await getInspectionStore();
+        await store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: r[codigo] || null, nota, catalogVersion });
+        setErrorDatos("");
+      } catch (error) {
+        setErrorDatos(error.message);
+      }
+    };
     const setResp = (codigo, val) => {
       setRespuestas((prev) => {
         const values = { ...prev[ambiente] || {} };
@@ -36592,26 +36802,44 @@
         else delete next[ambiente];
         return next;
       });
+      const answer = r[codigo] === val ? null : val;
+      const idItem = RESPONSE_IDS.get(ambiente + "::" + codigo);
+      getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, nota: notas[codigo] || "", catalogVersion }).catch((error) => setErrorDatos(error.message));
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement(TopBar, { title: ambiente, onBack }), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: "10px 16px 100px" } }, items.map((it) => {
+    const addPhoto = async (event, codigo, idItem) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      try {
+        const photo = await processPhoto(file, { idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, catalogVersion });
+        await (await getInspectionStore()).addPhoto(photo);
+        const previewUrl = URL.createObjectURL(photo.blob);
+        previewUrls.current.push(previewUrl);
+        setFotos((previous) => ({ ...previous, [codigo]: [...previous[codigo] || [], { ...photo, previewUrl }] }));
+        setErrorDatos("");
+      } catch (error) {
+        setErrorDatos(error.message);
+      }
+    };
+    const deletePhoto = async (codigo, photo) => {
+      try {
+        await (await getInspectionStore()).deletePhoto(photo.id);
+        URL.revokeObjectURL(photo.previewUrl);
+        previewUrls.current = previewUrls.current.filter((url) => url !== photo.previewUrl);
+        setFotos((previous) => ({ ...previous, [codigo]: (previous[codigo] || []).filter((entry) => entry.id !== photo.id) }));
+      } catch (error) {
+        setErrorDatos(error.message);
+      }
+    };
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement(TopBar, { title: ambiente, onBack }), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: "10px 16px 100px" } }, errorDatos && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", style: { fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 } }, errorDatos), items.map((it) => {
       const val = r[it.c];
+      const itemPhotos = fotos[it.c] || [];
       return /* @__PURE__ */ import_react.default.createElement("div", { key: it.c, style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "flex-start" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 } }, "#", it.c), /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 } }, it.t, it.cci && /* @__PURE__ */ import_react.default.createElement("span", { style: { color: RED, marginLeft: 6 }, title: "Condici\xF3n cr\xEDtica inmediata" }, "\u26A0"))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 } }, "\xBFSe observa este peligro?"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 6, marginTop: 6 } }, OPCIONES.map((op) => {
         const active = val === op.value;
         const tone = op.value === "S\xED" ? GREEN : op.value === "No" ? RED : MUTE;
         const bg = op.value === "S\xED" ? GREEN_BG : op.value === "No" ? RED_BG : "var(--mutebg)";
-        return /* @__PURE__ */ import_react.default.createElement("button", { key: op.value, onClick: () => setResp(it.c, op.value), style: {
-          flex: 1,
-          padding: "9px 4px",
-          borderRadius: 9,
-          cursor: "pointer",
-          border: active ? `2px solid ${tone}` : `1px solid ${LINE}`,
-          background: active ? bg : CARD,
-          color: active ? tone : MUTE,
-          fontFamily: FONT_UI,
-          fontWeight: 700,
-          fontSize: 13
-        } }, op.label);
-      })));
+        return /* @__PURE__ */ import_react.default.createElement("button", { key: op.value, onClick: () => setResp(it.c, op.value), style: { flex: 1, padding: "9px 4px", borderRadius: 9, cursor: "pointer", border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 } }, op.label);
+      })), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...lbl, marginTop: 12 } }, "Nota (opcional)"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: notas[it.c] || "", onChange: (event) => saveNote(it.c, event.target.value), rows: 2, placeholder: "Observaci\xF3n del \xEDtem", style: { ...inp, resize: "vertical" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 12 } }, "Fotos de evidencia (", itemPhotos.length, "/3)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: { ...btnGhost, display: "block", textAlign: "center", cursor: "pointer" } }, "\u{1F4F7} C\xE1mara", /* @__PURE__ */ import_react.default.createElement("input", { type: "file", accept: "image/*", capture: "environment", onChange: (event) => addPhoto(event, it.c, it.id), style: { display: "none" } })), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...btnGhost, display: "block", textAlign: "center", cursor: "pointer" } }, "\u{1F5BC} Galer\xEDa", /* @__PURE__ */ import_react.default.createElement("input", { type: "file", accept: "image/*", onChange: (event) => addPhoto(event, it.c, it.id), style: { display: "none" } }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 5 } }, "Evit\xE1 caras, n\xFAmero de casa y documentos."), itemPhotos.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 } }, itemPhotos.map((photo) => /* @__PURE__ */ import_react.default.createElement("div", { key: photo.id, style: { width: 92 } }, /* @__PURE__ */ import_react.default.createElement("img", { src: photo.previewUrl, alt: "Evidencia del \xEDtem", style: { width: 92, height: 76, borderRadius: 8, objectFit: "cover" } }), /* @__PURE__ */ import_react.default.createElement("button", { onClick: () => deletePhoto(it.c, photo), style: { ...btnGhost, width: "100%", padding: 5, fontSize: 11 } }, "Borrar"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 9, color: MUTE } }, new Date(photo.fechaHora).toLocaleString())))));
     })));
   }
   function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
@@ -36712,6 +36940,7 @@
         ambiente: ambienteActivo,
         respuestas,
         setRespuestas,
+        catalogVersion,
         onBack: () => backTo("lista")
       }
     ), screen === "resumen" && /* @__PURE__ */ import_react.default.createElement(

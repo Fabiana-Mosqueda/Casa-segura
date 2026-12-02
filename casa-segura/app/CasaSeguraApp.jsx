@@ -4,7 +4,7 @@ import catalogItems from '../catalog/items.json';
 import catalogFactors from '../catalog/factores-mv.json';
 import { calculateICS } from '../engine/ics-engine.mjs';
 import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
-import { DEFAULT_INSTANCE_ID, getInspectionStore } from './inspection-data.mjs';
+import { DEFAULT_INSTANCE_ID, getInspectionStore, processPhoto } from './inspection-data.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -366,14 +366,32 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
   const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
   const r = respuestas[ambiente] || {};
   const [notas, setNotas] = useState({});
+  const [fotos, setFotos] = useState({});
   const [errorDatos, setErrorDatos] = useState('');
+  const previewUrls = useRef([]);
+  useEffect(() => () => previewUrls.current.forEach((url) => URL.revokeObjectURL(url)), []);
   useEffect(() => {
     let active = true;
     (async () => {
+      const urls = [];
       try {
         const store = await getInspectionStore();
         const records = await Promise.all(items.map((item) => store.getItemRecord(DEFAULT_INSTANCE_ID, item.id)));
-        if (active) setNotas(Object.fromEntries(records.filter(Boolean).map((record) => [Number(record.idItem.slice(record.idItem.indexOf('-') + 1)), record.nota || ''])));
+        const photoGroups = await Promise.all(items.map((item) => store.listPhotos(DEFAULT_INSTANCE_ID, item.id)));
+        const photoMap = {};
+        photoGroups.forEach((group, index) => {
+          const codigo = items[index].c;
+          photoMap[codigo] = group.map((photo) => {
+            const previewUrl = URL.createObjectURL(photo.blob);
+            urls.push(previewUrl); previewUrls.current.push(previewUrl);
+            return { ...photo, previewUrl };
+          });
+        });
+        if (active) {
+          setNotas(Object.fromEntries(records.filter(Boolean).map((record) => [Number(record.idItem.slice(record.idItem.indexOf('-') + 1)), record.nota || ''])));
+          setFotos(photoMap);
+          setErrorDatos('');
+        } else urls.forEach((url) => URL.revokeObjectURL(url));
       } catch (error) { if (active) setErrorDatos(error.message); }
     })();
     return () => { active = false; };
@@ -390,16 +408,33 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
   const setResp = (codigo, val) => {
     setRespuestas((prev) => {
       const values = { ...(prev[ambiente] || {}) };
-      if (values[codigo] === val) delete values[codigo];
-      else values[codigo] = val;
+      if (values[codigo] === val) delete values[codigo]; else values[codigo] = val;
       const next = { ...prev };
-      if (Object.keys(values).length) next[ambiente] = values;
-      else delete next[ambiente];
+      if (Object.keys(values).length) next[ambiente] = values; else delete next[ambiente];
       return next;
     });
     const answer = r[codigo] === val ? null : val;
     const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
-    getInspectionStore().then((store) => store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, nota: notas[codigo] || '', catalogVersion })).catch((error) => setErrorDatos(error.message));
+    getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, nota: notas[codigo] || '', catalogVersion }).catch((error) => setErrorDatos(error.message));
+  };
+  const addPhoto = async (event, codigo, idItem) => {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    try {
+      const photo = await processPhoto(file, { idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, catalogVersion });
+      await (await getInspectionStore()).addPhoto(photo);
+      const previewUrl = URL.createObjectURL(photo.blob); previewUrls.current.push(previewUrl);
+      setFotos((previous) => ({ ...previous, [codigo]: [...(previous[codigo] || []), { ...photo, previewUrl }] }));
+      setErrorDatos('');
+    } catch (error) { setErrorDatos(error.message); }
+  };
+  const deletePhoto = async (codigo, photo) => {
+    try {
+      await (await getInspectionStore()).deletePhoto(photo.id);
+      URL.revokeObjectURL(photo.previewUrl);
+      previewUrls.current = previewUrls.current.filter((url) => url !== photo.previewUrl);
+      setFotos((previous) => ({ ...previous, [codigo]: (previous[codigo] || []).filter((entry) => entry.id !== photo.id) }));
+    } catch (error) { setErrorDatos(error.message); }
   };
   return (
     <div>
@@ -407,35 +442,29 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
       <div style={{ padding: '10px 16px 100px' }}>
         {errorDatos && <div role="alert" style={{ fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 }}>{errorDatos}</div>}
         {items.map((it) => {
-          const val = r[it.c];
+          const val = r[it.c]; const itemPhotos = fotos[it.c] || [];
           return (
             <div key={it.c} style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 10 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 <div style={{ fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 }}>#{it.c}</div>
-                <div style={{ flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 }}>
-                  {it.t}{it.cci && <span style={{ color: RED, marginLeft: 6 }} title="Condición crítica inmediata">⚠</span>}
-                </div>
+                <div style={{ flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 }}>{it.t}{it.cci && <span style={{ color: RED, marginLeft: 6 }} title="Condición crítica inmediata">⚠</span>}</div>
               </div>
-              <div style={{ fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 }}>
-                ¿Se observa este peligro?
-              </div>
+              <div style={{ fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 }}>¿Se observa este peligro?</div>
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 {OPCIONES.map((op) => {
-                  const active = val === op.value;
-                  const tone = op.value === 'Sí' ? GREEN : op.value === 'No' ? RED : MUTE;
-                  const bg = op.value === 'Sí' ? GREEN_BG : op.value === 'No' ? RED_BG : '#EEECE4';
-                  return (
-                    <button key={op.value} onClick={() => setResp(it.c, op.value)} style={{
-                      flex: 1, padding: '9px 4px', borderRadius: 9, cursor: 'pointer',
-                      border: active ? `2px solid ${tone}` : `1px solid ${LINE}`,
-                      background: active ? bg : CARD, color: active ? tone : MUTE,
-                      fontFamily: FONT_UI, fontWeight: 700, fontSize: 13,
-                    }}>{op.label}</button>
-                  );
+                  const active = val === op.value; const tone = op.value === 'Sí' ? GREEN : op.value === 'No' ? RED : MUTE; const bg = op.value === 'Sí' ? GREEN_BG : op.value === 'No' ? RED_BG : '#EEECE4';
+                  return <button key={op.value} onClick={() => setResp(it.c, op.value)} style={{ flex: 1, padding: '9px 4px', borderRadius: 9, cursor: 'pointer', border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 }}>{op.label}</button>;
                 })}
               </div>
               <label style={{ ...lbl, marginTop: 12 }}>Nota (opcional)</label>
               <textarea value={notas[it.c] || ''} onChange={(event) => saveNote(it.c, event.target.value)} rows={2} placeholder="Observación del ítem" style={{ ...inp, resize: 'vertical' }} />
+              <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 12 }}>Fotos de evidencia ({itemPhotos.length}/3)</div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                <label style={{ ...btnGhost, display: 'block', textAlign: 'center', cursor: 'pointer' }}>📷 Cámara<input type="file" accept="image/*" capture="environment" onChange={(event) => addPhoto(event, it.c, it.id)} style={{ display: 'none' }} /></label>
+                <label style={{ ...btnGhost, display: 'block', textAlign: 'center', cursor: 'pointer' }}>🖼 Galería<input type="file" accept="image/*" onChange={(event) => addPhoto(event, it.c, it.id)} style={{ display: 'none' }} /></label>
+              </div>
+              <div style={{ fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 5 }}>Evitá caras, número de casa y documentos.</div>
+              {itemPhotos.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>{itemPhotos.map((photo) => <div key={photo.id} style={{ width: 92 }}><img src={photo.previewUrl} alt="Evidencia del ítem" style={{ width: 92, height: 76, borderRadius: 8, objectFit: 'cover' }} /><button onClick={() => deletePhoto(it.c, photo)} style={{ ...btnGhost, width: '100%', padding: 5, fontSize: 11 }}>Borrar</button><div style={{ fontSize: 9, color: MUTE }}>{new Date(photo.fechaHora).toLocaleString()}</div></div>)}</div>}
             </div>
           );
         })}
@@ -443,7 +472,6 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     </div>
   );
 }
-
 /* ================= Resumen ================= */
 function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
   const inspection = useMemo(() => calculateAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);

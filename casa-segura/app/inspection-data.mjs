@@ -48,5 +48,39 @@ export function createIndexedDbInspectionStore(indexedDBApi = globalThis.indexed
     async clearAll() { const db = await database; const tx = db.transaction([STORE_ITEMS, STORE_PHOTOS, STORE_VISITS], 'readwrite'); const done = transactionResult(tx); for (const name of [STORE_ITEMS, STORE_PHOTOS, STORE_VISITS]) tx.objectStore(name).clear(); await done; },
   };
 }
+export async function processPhoto(file, {
+  idAmbienteInstancia = DEFAULT_INSTANCE_ID,
+  idItem,
+  catalogVersion,
+  createImageBitmapFn = globalThis.createImageBitmap,
+  createCanvasFn = () => document.createElement('canvas'),
+  cryptoApi = globalThis.crypto,
+  now = () => new Date(),
+  idFactory = () => cryptoApi.randomUUID(),
+} = {}) {
+  if (!idItem || !catalogVersion) throw new Error('Faltan el ID del ítem o la versión del catálogo.');
+  if (!file?.type?.startsWith('image/')) throw new Error('Elegí una imagen.');
+  if (!createImageBitmapFn || !cryptoApi?.subtle) throw new Error('Este navegador no permite procesar la foto de forma segura.');
+  const bitmap = await createImageBitmapFn(file);
+  try {
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = createCanvasFn();
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('No se pudo preparar la imagen.');
+    context.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error('No se pudo comprimir la foto.')), 'image/jpeg', 0.7);
+    });
+    const digest = await cryptoApi.subtle.digest('SHA-256', await blob.arrayBuffer());
+    const hashSha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    return { id: idFactory(), idAmbienteInstancia, idItem: String(idItem), catalogVersion, fechaHora: now().toISOString(), hashSha256, mimeType: 'image/jpeg', width, height, blob };
+  } finally {
+    bitmap.close?.();
+  }
+}
 let sharedStore;
 export function getInspectionStore() { if (!sharedStore) sharedStore = createIndexedDbInspectionStore(); return sharedStore; }
