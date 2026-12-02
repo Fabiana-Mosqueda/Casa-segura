@@ -3,6 +3,7 @@ import catalogMetadata from '../catalog/metadata.json';
 import catalogItems from '../catalog/items.json';
 import catalogFactors from '../catalog/factores-mv.json';
 import { calculateICS } from '../engine/ics-engine.mjs';
+import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -105,12 +106,12 @@ function uid() { return Math.random().toString(36).slice(2, 10); }
 /* ---------- storage helpers ---------- */
 async function loadJSON(key, fallback) {
   try {
-    const r = await window.storage.get(key, false);
-    return r ? JSON.parse(r.value) : fallback;
-  } catch (e) { return fallback; }
+    const value = window.localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch { return fallback; }
 }
 async function saveJSON(key, value) {
-  try { await window.storage.set(key, JSON.stringify(value), false); } catch (e) { /* noop */ }
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* noop */ }
 }
 
 /* ================= UI bits ================= */
@@ -463,6 +464,7 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
 export default function CasaSeguraApp() {
   const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen
   const [ambienteActivo, setAmbienteActivo] = useState(null);
+  const [navigationStack, setNavigationStack] = useState([{ screen: 'home', ambiente: null }]);
   const [ocupantes, setOcupantes] = useState([]);
   const [respuestas, setRespuestas] = useState({});
   const [catalogVersion, setCatalogVersion] = useState(CATALOG.metadata.catalogVersion);
@@ -474,17 +476,50 @@ export default function CasaSeguraApp() {
       const o = await loadJSON('cs-ocupantes', []);
       const r = await loadJSON('cs-respuestas', {});
       const metadata = await loadJSON('cs-inspection-metadata', {});
+      const navigation = await loadJSON('cs-navigation', null);
+      const restoredStack = normalizeNavigationStack(navigation, AMBIENTES);
+      const restoredRoute = restoredStack[restoredStack.length - 1];
+      restoreAppHistory(window.history, restoredStack);
       setOcupantes(o); setRespuestas(r);
+      setNavigationStack(restoredStack);
+      setScreen(restoredRoute.screen); setAmbienteActivo(restoredRoute.ambiente);
       setCatalogVersion(metadata && metadata.catalogVersion ? metadata.catalogVersion : CATALOG.metadata.catalogVersion);
       setLoaded(true);
     })();
   }, []);
 
   useEffect(() => {
+    const onPopState = (event) => {
+      const restoredStack = appStackFromHistoryState(event.state, AMBIENTES);
+      if (!restoredStack) return;
+      const route = restoredStack[restoredStack.length - 1];
+      setNavigationStack(restoredStack); setScreen(route.screen); setAmbienteActivo(route.ambiente);
+      saveJSON('cs-navigation', { stack: restoredStack });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
     if (!loaded) return;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => { saveJSON('cs-ocupantes', ocupantes); saveJSON('cs-respuestas', respuestas); saveJSON('cs-inspection-metadata', { catalogVersion }); }, 400);
-  }, [ocupantes, respuestas, catalogVersion, loaded]);
+    saveTimer.current = setTimeout(() => {
+      saveJSON('cs-ocupantes', ocupantes);
+      saveJSON('cs-respuestas', respuestas);
+      saveJSON('cs-inspection-metadata', { catalogVersion });
+      saveJSON('cs-navigation', { stack: navigationStack });
+    }, 400);
+  }, [ocupantes, respuestas, catalogVersion, navigationStack, loaded]);
+
+  const navigate = (nextScreen, ambiente = null) => {
+    const nextStack = pushAppRoute(window.history, navigationStack, { screen: nextScreen, ambiente });
+    setNavigationStack(nextStack); setScreen(nextScreen); setAmbienteActivo(ambiente);
+    saveJSON('cs-navigation', { stack: nextStack });
+  };
+  const backTo = (fallbackScreen) => {
+    if (hasAppHistoryBack(window.history)) window.history.back();
+    else navigate(fallbackScreen);
+  };
 
   const reset = () => {
     if (!window.confirm('¿Borrar ocupantes y respuestas cargadas? No se puede deshacer.')) return;
@@ -493,19 +528,19 @@ export default function CasaSeguraApp() {
 
   return (
     <div style={{ fontFamily: FONT_UI, background: PAPER, minHeight: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 18, overflow: 'hidden', border: `1px solid ${LINE}` }}>
-      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} onGo={setScreen} />}
-      {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => setScreen('home')} />}
+      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} onGo={(value) => navigate(value)} />}
+      {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
       {screen === 'lista' && (
-        <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => setScreen('home')}
-          onOpen={(a) => { setAmbienteActivo(a); setScreen('checklist'); }} />
+        <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')}
+          onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
         <ChecklistAmbiente ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas}
-          onBack={() => setScreen('lista')} />
+          onBack={() => backTo('lista')} />
       )}
       {screen === 'resumen' && (
-        <Resumen respuestas={respuestas} ocupantes={ocupantes} onBack={() => setScreen('home')}
-          onOpenAmbiente={(a) => { setAmbienteActivo(a); setScreen('checklist'); }} />
+        <Resumen respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')}
+          onOpenAmbiente={(a) => navigate('checklist', a)} />
       )}
       {screen === 'home' && (
         <div style={{ padding: '0 16px 20px' }}>
