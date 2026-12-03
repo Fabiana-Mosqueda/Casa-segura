@@ -172,7 +172,7 @@ function BigButton({ children, onClick, sub, icon }) {
 }
 
 /* ================= Home ================= */
-function Home({ ocupantes, respuestas, onGo }) {
+function Home({ ocupantes, respuestas, contexto, setContexto, onGo }) {
   const totalAmb = AMBIENTES.length;
   const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
   return (
@@ -195,6 +195,32 @@ function Home({ ocupantes, respuestas, onGo }) {
         </div>
       </div>
 
+      <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 14, padding: 14, marginBottom: 14 }}>
+        <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK, marginBottom: 10 }}>Contexto de inspección</div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 6 }}>Condición climática</div>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          {[{ value: 'seco', label: '☀️ Seco' }, { value: 'lluvia', label: '🌧️ Lluvia' }].map((option) => (
+            <button key={option.value} onClick={() => setContexto((prev) => ({ ...prev, clima: option.value }))} style={{
+              flex: 1, padding: '10px 8px', borderRadius: 9, cursor: 'pointer',
+              border: contexto.clima === option.value ? `2px solid ${NAVY}` : `1px solid ${LINE}`,
+              background: contexto.clima === option.value ? '#EAF0F5' : CARD,
+              color: INK, fontFamily: FONT_UI, fontWeight: 700, fontSize: 14,
+            }}>{option.label}</button>
+          ))}
+        </div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 6 }}>Momento del día</div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {[{ value: 'dia', label: '🌤️ Día' }, { value: 'noche', label: '🌙 Noche' }].map((option) => (
+            <button key={option.value} onClick={() => setContexto((prev) => ({ ...prev, momento: option.value }))} style={{
+              flex: 1, padding: '10px 8px', borderRadius: 9, cursor: 'pointer',
+              border: contexto.momento === option.value ? `2px solid ${NAVY}` : `1px solid ${LINE}`,
+              background: contexto.momento === option.value ? '#EAF0F5' : CARD,
+              color: INK, fontFamily: FONT_UI, fontWeight: 700, fontSize: 14,
+            }}>{option.label}</button>
+          ))}
+        </div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 9 }}>Se guarda con la inspección como dato contextual; no modifica el cálculo del ICS.</div>
+      </div>
       <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>
         Ocupantes de la vivienda
       </BigButton>
@@ -465,6 +491,7 @@ export default function CasaSeguraApp() {
   const [ambienteActivo, setAmbienteActivo] = useState(null);
   const [ocupantes, setOcupantes] = useState([]);
   const [respuestas, setRespuestas] = useState({});
+  const [contexto, setContexto] = useState({ clima: 'seco', momento: 'dia' });
   const [catalogVersion, setCatalogVersion] = useState(CATALOG.metadata.catalogVersion);
   const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef(null);
@@ -474,7 +501,8 @@ export default function CasaSeguraApp() {
       const o = await loadJSON('cs-ocupantes', []);
       const r = await loadJSON('cs-respuestas', {});
       const metadata = await loadJSON('cs-inspection-metadata', {});
-      setOcupantes(o); setRespuestas(r);
+      const savedContext = await loadJSON('cs-contexto-inspeccion', { clima: 'seco', momento: 'dia' });
+      setOcupantes(o); setRespuestas(r); setContexto(savedContext);
       setCatalogVersion(metadata && metadata.catalogVersion ? metadata.catalogVersion : CATALOG.metadata.catalogVersion);
       setLoaded(true);
     })();
@@ -483,17 +511,17 @@ export default function CasaSeguraApp() {
   useEffect(() => {
     if (!loaded) return;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => { saveJSON('cs-ocupantes', ocupantes); saveJSON('cs-respuestas', respuestas); saveJSON('cs-inspection-metadata', { catalogVersion }); }, 400);
-  }, [ocupantes, respuestas, catalogVersion, loaded]);
+    saveTimer.current = setTimeout(() => { saveJSON('cs-ocupantes', ocupantes); saveJSON('cs-respuestas', respuestas); saveJSON('cs-inspection-metadata', { catalogVersion }); saveJSON('cs-contexto-inspeccion', contexto); }, 400);
+  }, [ocupantes, respuestas, catalogVersion, contexto, loaded]);
 
   const reset = () => {
     if (!window.confirm('¿Borrar ocupantes y respuestas cargadas? No se puede deshacer.')) return;
-    setOcupantes([]); setRespuestas({}); setCatalogVersion(CATALOG.metadata.catalogVersion);
+    setOcupantes([]); setRespuestas({}); setContexto({ clima: 'seco', momento: 'dia' }); setCatalogVersion(CATALOG.metadata.catalogVersion);
   };
 
   return (
     <div style={{ fontFamily: FONT_UI, background: PAPER, minHeight: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 18, overflow: 'hidden', border: `1px solid ${LINE}` }}>
-      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} onGo={setScreen} />}
+      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} contexto={contexto} setContexto={setContexto} onGo={setScreen} />}
       {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => setScreen('home')} />}
       {screen === 'lista' && (
         <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => setScreen('home')}
