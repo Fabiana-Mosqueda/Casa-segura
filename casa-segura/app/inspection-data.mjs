@@ -13,13 +13,57 @@ export function itemRecordKey(idAmbienteInstancia, idItem) {
 function ensureItemRecord(record) {
   const idAmbienteInstancia = record.idAmbienteInstancia || DEFAULT_INSTANCE_ID;
   const idItem = String(record.idItem || '');
-  return { ...record, idAmbienteInstancia, idItem, key: itemRecordKey(idAmbienteInstancia, idItem), nota: String(record.nota || ''), respuesta: record.respuesta ?? null };
+  return { ...record, idAmbienteInstancia, idItem, key: itemRecordKey(idAmbienteInstancia, idItem), nota: String(record.nota || ''), respuesta: record.respuesta ?? null, accionesCorrectivas: Array.isArray(record.accionesCorrectivas) ? record.accionesCorrectivas : [] };
+}
+
+function mergeItemRecord(currentRecord, incomingRecord) {
+  const incoming = ensureItemRecord(incomingRecord);
+  const current = ensureItemRecord(currentRecord || { idAmbienteInstancia: incoming.idAmbienteInstancia, idItem: incoming.idItem });
+  const requestedAnswer = Object.hasOwn(incomingRecord, 'respuesta') ? incomingRecord.respuesta ?? null : current.respuesta;
+  const hasCorrectiveActions = current.accionesCorrectivas.length > 0;
+  if (hasCorrectiveActions && requestedAnswer !== 'No') {
+    throw new Error('No se puede modificar ni borrar la respuesta Hay peligro (No): el ítem tiene acciones correctivas registradas.');
+  }
+  const hasIncomingAnswerTimestamp = Object.hasOwn(incomingRecord, 'respuestaRegistradaEn');
+  const currentHasAnswerTimestamp = Object.hasOwn(currentRecord || {}, 'respuestaRegistradaEn');
+  if (hasCorrectiveActions && hasIncomingAnswerTimestamp && (!currentHasAnswerTimestamp || !Object.is(incomingRecord.respuestaRegistradaEn, current.respuestaRegistradaEn))) {
+    throw new Error('No se puede modificar ni borrar la marca temporal del hallazgo original: el ítem tiene acciones correctivas registradas.');
+  }
+  return ensureItemRecord({ ...current, ...incoming, respuesta: requestedAnswer, accionesCorrectivas: current.accionesCorrectivas });
+}
+
+export function createCorrectiveAction({ descripcion, hallazgoOriginal, catalogVersion, now = () => new Date(), idFactory = () => globalThis.crypto?.randomUUID?.() || 'accion-' + Date.now() + '-' + Math.random().toString(36).slice(2) } = {}) {
+  const text = String(descripcion || '').trim();
+  if (!text) throw new Error('Describí la acción correctiva realizada.');
+  if (!hallazgoOriginal || hallazgoOriginal.respuesta !== 'No') throw new Error('La acción debe conservar un hallazgo original Hay peligro (No).');
+  const fechaHora = now().toISOString();
+  return {
+    id: idFactory(),
+    fechaHora,
+    descripcion: text,
+    catalogVersion: catalogVersion || hallazgoOriginal.catalogVersion || null,
+    hallazgoOriginal: {
+      respuesta: 'No',
+      respuestaRegistradaEn: hallazgoOriginal.respuestaRegistradaEn || null,
+      nota: String(hallazgoOriginal.nota || ''),
+      catalogVersion: hallazgoOriginal.catalogVersion || catalogVersion || null,
+    },
+  };
+}
+
+function appendAction(record, action) {
+  if (action?.hallazgoOriginal?.respuesta !== 'No') throw new Error('La acción debe conservar el hallazgo original Hay peligro (No).');
+  if (record.respuesta !== 'No') throw new Error('Solo se registra una acción correctiva si el hallazgo original sigue siendo Hay peligro (No).');
+  if ((record.respuestaRegistradaEn || null) !== (action.hallazgoOriginal.respuestaRegistradaEn || null)) throw new Error('El hallazgo cambió desde que se preparó la acción correctiva; recargá el ítem y volvé a verificarlo.');
+  if (record.accionesCorrectivas.some((entry) => entry.id === action.id)) return record;
+  return ensureItemRecord({ ...record, respuesta: 'No', accionesCorrectivas: [...record.accionesCorrectivas, action] });
 }
 export function createInMemoryInspectionStore() {
   const items = new Map(); const photos = new Map(); let visit = null;
   return {
     async getItemRecord(instanceId, itemId) { return items.get(itemRecordKey(instanceId, itemId)) || null; },
-    async saveItemRecord(record) { const value = ensureItemRecord(record); items.set(value.key, { ...(items.get(value.key) || {}), ...value }); return items.get(value.key); },
+    async saveItemRecord(record) { const value = mergeItemRecord(items.get(itemRecordKey(record.idAmbienteInstancia || DEFAULT_INSTANCE_ID, record.idItem)) || null, record); items.set(value.key, value); return value; },
+    async addCorrectiveAction(instanceId, itemId, action) { const key = itemRecordKey(instanceId, itemId); const current = items.get(key) || ensureItemRecord({ idAmbienteInstancia: instanceId, idItem: itemId }); const updated = appendAction(current, action); items.set(key, updated); return updated; },
     async listPhotos(instanceId, itemId) { const key = itemRecordKey(instanceId, itemId); return [...photos.values()].filter((photo) => photo.itemKey === key); },
     async addPhoto(photo) { const itemKey = itemRecordKey(photo.idAmbienteInstancia, photo.idItem); if ([...photos.values()].filter((entry) => entry.itemKey === itemKey).length >= MAX_PHOTOS_PER_ITEM) throw new Error('Se permiten hasta 3 fotos por ítem.'); const saved = { ...photo, itemKey }; photos.set(saved.id, saved); return saved; },
     async deletePhoto(id) { photos.delete(id); },
@@ -39,7 +83,8 @@ export function createIndexedDbInspectionStore(indexedDBApi = globalThis.indexed
   });
   return {
     async getItemRecord(instanceId, itemId) { const db = await database; const tx = db.transaction(STORE_ITEMS, 'readonly'); const done = transactionResult(tx); const value = await requestResult(tx.objectStore(STORE_ITEMS).get(itemRecordKey(instanceId, itemId))); await done; return value || null; },
-    async saveItemRecord(record) { const db = await database; const tx = db.transaction(STORE_ITEMS, 'readwrite'); const done = transactionResult(tx); const store = tx.objectStore(STORE_ITEMS); const value = ensureItemRecord(record); const get = store.get(value.key); get.onsuccess = () => store.put({ ...(get.result || {}), ...value }); await done; return this.getItemRecord(value.idAmbienteInstancia, value.idItem); },
+    async saveItemRecord(record) { const db = await database; const tx = db.transaction(STORE_ITEMS, 'readwrite'); const done = transactionResult(tx); const store = tx.objectStore(STORE_ITEMS); const key = itemRecordKey(record.idAmbienteInstancia || DEFAULT_INSTANCE_ID, record.idItem); let validationError = null; const get = store.get(key); get.onsuccess = () => { try { store.put(mergeItemRecord(get.result || null, record)); } catch (error) { validationError = error; tx.abort(); } }; try { await done; } catch (error) { if (validationError) throw validationError; throw error; } return this.getItemRecord(record.idAmbienteInstancia || DEFAULT_INSTANCE_ID, record.idItem); },
+    async addCorrectiveAction(instanceId, itemId, action) { const db = await database; const tx = db.transaction(STORE_ITEMS, 'readwrite'); const done = transactionResult(tx); const store = tx.objectStore(STORE_ITEMS); const key = itemRecordKey(instanceId, itemId); let validationError = null; const get = store.get(key); get.onsuccess = () => { try { const current = ensureItemRecord(get.result || { idAmbienteInstancia: instanceId, idItem: itemId }); store.put(appendAction(current, action)); } catch (error) { validationError = error; tx.abort(); } }; try { await done; } catch (error) { if (validationError) throw validationError; throw error; } return this.getItemRecord(instanceId, itemId); },
     async listPhotos(instanceId, itemId) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readonly'); const done = transactionResult(tx); const values = await requestResult(tx.objectStore(STORE_PHOTOS).index('itemKey').getAll(itemRecordKey(instanceId, itemId))); await done; return values; },
     async addPhoto(photo) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readwrite'); const done = transactionResult(tx); const store = tx.objectStore(STORE_PHOTOS); const itemKey = itemRecordKey(photo.idAmbienteInstancia, photo.idItem); let full = false; const get = store.index('itemKey').getAll(itemKey); get.onsuccess = () => { if (get.result.length >= MAX_PHOTOS_PER_ITEM) full = true; else store.put({ ...photo, itemKey }); }; await done; if (full) throw new Error('Se permiten hasta 3 fotos por ítem.'); return { ...photo, itemKey }; },
     async deletePhoto(id) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readwrite'); const done = transactionResult(tx); tx.objectStore(STORE_PHOTOS).delete(id); await done; },

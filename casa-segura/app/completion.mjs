@@ -20,9 +20,11 @@ export function summarizeCompletion(result) {
 
   let riskStatus;
   if (result.cciVeto) riskStatus = 'CRITICO';
-  else if (evaluadas > 0) riskStatus = result.estado;
   else if (aplicables === 0) riskStatus = 'SIN_ITEMS_APLICABLES';
-  else if (noObservadas > 0) riskStatus = 'REQUIERE_VERIFICACION';
+  else if (completionStatus === 'REQUIERE_VERIFICACION') riskStatus = 'REQUIERE_VERIFICACION';
+  else if (completionStatus === 'INCOMPLETO') riskStatus = 'INCOMPLETO';
+  else if (completionStatus === 'REQUIERE_REVISION') riskStatus = 'REQUIERE_REVISION';
+  else if (evaluadas > 0) riskStatus = result.estado;
   else riskStatus = 'SIN_EVALUAR';
 
   const completionLabels = {

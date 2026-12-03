@@ -56,12 +56,24 @@ describe('presentación de completitud por ambiente', () => {
   it('excluye N/C del total aplicable pero mantiene las preguntas vacías como pendientes', () => {
     const { result, view } = inspect((index) => index === 0 ? 'N/C' : null);
     expect(result.pendientes).toBe(ingreso.length - 1);
-    expect(view).toMatchObject({ aplicables: ingreso.length - 1, evaluadas: 0, noAplicables: 1, pendientes: ingreso.length - 1, completionStatus: 'INCOMPLETO', riskStatus: 'SIN_EVALUAR' });
+    expect(view).toMatchObject({ aplicables: ingreso.length - 1, evaluadas: 0, noAplicables: 1, pendientes: ingreso.length - 1, completionStatus: 'INCOMPLETO', riskStatus: 'INCOMPLETO' });
   });
 
   it('considera completo el ambiente evaluado con N/C en algunos ítems', () => {
     const { result, view } = inspect((index) => index === 0 ? 'N/C' : 'Sí');
     expect(result.pendientes).toBe(0);
     expect(view).toMatchObject({ evaluadas: ingreso.length - 1, aplicables: ingreso.length - 1, noAplicables: 1, pendientes: 0, completionStatus: 'COMPLETO', riskStatus: 'CONTROLADO' });
+  });
+
+  it('no presenta Controlado si hay respuestas seguras junto con pendientes o N/O', () => {
+    const pending = inspect((index) => index === 0 ? 'Sí' : null).view;
+    const notObserved = inspect((index) => index === 0 ? 'Sí' : 'N/O').view;
+    expect(pending).toMatchObject({ completionStatus: 'INCOMPLETO', riskStatus: 'INCOMPLETO' });
+    expect(notObserved).toMatchObject({ completionStatus: 'REQUIERE_VERIFICACION', riskStatus: 'REQUIERE_VERIFICACION' });
+  });
+
+  it('no presenta Controlado si hay respuestas seguras junto con Otros', () => {
+    const view = inspect((index) => index === 0 ? 'Sí' : index === 1 ? 'Otros' : 'Sí').view;
+    expect(view).toMatchObject({ completionStatus: 'REQUIERE_REVISION', riskStatus: 'REQUIERE_REVISION' });
   });
 });

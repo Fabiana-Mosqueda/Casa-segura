@@ -4,7 +4,8 @@ import catalogItems from '../catalog/items.json';
 import catalogFactors from '../catalog/factores-mv.json';
 import { calculateICS } from '../engine/ics-engine.mjs';
 import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
-import { DEFAULT_INSTANCE_ID, getInspectionStore, processPhoto } from './inspection-data.mjs';
+import { createCorrectiveAction, DEFAULT_INSTANCE_ID, getInspectionStore, processPhoto } from './inspection-data.mjs';
+import { guidanceForItem, smokeDetectorRecommendation } from './inspection-guidance.mjs';
 import { summarizeCompletion } from './completion.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
@@ -193,7 +194,7 @@ function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos }
         <div style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 }}>Datos de la visita (opcionales)</div>
         <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 }}>Inicio automático: {visita?.startedAt ? new Date(visita.startedAt).toLocaleString() : 'pendiente'}</div>
         <label style={lbl}>Clima</label><select value={visita?.clima || ''} onChange={(event) => onVisitChange({ ...visita, clima: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="seco">Seco</option><option value="lluvia">Lluvia</option></select>
-        <label style={lbl}>Luz</label><select value={visita?.luz || ''} onChange={(event) => onVisitChange({ ...visita, luz: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="día">Día</option><option value="noche">Noche</option></select>
+        <label style={lbl}>Luz observada</label><select value={visita?.luz || ''} onChange={(event) => onVisitChange({ ...visita, luz: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="día">Día</option><option value="noche">Noche</option><option value="ambas">Ambas (día y noche)</option></select>
         <label style={lbl}>Nota libre</label><textarea value={visita?.nota || ''} onChange={(event) => onVisitChange({ ...visita, nota: event.target.value })} rows={2} placeholder="Observaciones de la visita" style={{ ...inp, resize: 'vertical' }} />
       </div>
       <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
@@ -299,8 +300,8 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
 function statusFor(ambiente, inspection) {
   const result = inspection.porAmbiente[ambiente];
   const metrics = summarizeCompletion(result);
-  const riskTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
-  const riskLabels = { SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', REQUIERE_VERIFICACION: 'Requiere verificación', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
+  const riskTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
+  const riskLabels = { SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
   const completionTones = { SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', INCOMPLETO: 'amber', REQUIERE_REVISION: 'amber', COMPLETO: 'green' };
   return {
     ...metrics,
@@ -358,10 +359,13 @@ const OPCIONES = [
   { value: 'N/O', label: 'N/O' },
 ];
 
-function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion }) {
+function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion, visita }) {
   const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
   const r = respuestas[ambiente] || {};
   const [notas, setNotas] = useState({});
+  const [detalles, setDetalles] = useState({});
+  const [accionesCorrectivas, setAccionesCorrectivas] = useState({});
+  const [borradoresAcciones, setBorradoresAcciones] = useState({});
   const [fotos, setFotos] = useState({});
   const [errorDatos, setErrorDatos] = useState('');
   const previewUrls = useRef([]);
@@ -385,6 +389,8 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
         });
         if (active) {
           setNotas(Object.fromEntries(records.filter(Boolean).map((record) => [Number(record.idItem.slice(record.idItem.indexOf('-') + 1)), record.nota || ''])));
+          setDetalles(Object.fromEntries(records.filter((record) => record?.detalles).map((record) => [Number(record.idItem.slice(record.idItem.indexOf('-') + 1)), record.detalles])));
+          setAccionesCorrectivas(Object.fromEntries(records.filter((record) => record?.accionesCorrectivas?.length).map((record) => [Number(record.idItem.slice(record.idItem.indexOf('-') + 1)), record.accionesCorrectivas])));
           setFotos(photoMap);
           setErrorDatos('');
         } else urls.forEach((url) => URL.revokeObjectURL(url));
@@ -401,7 +407,33 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
       setErrorDatos('');
     } catch (error) { setErrorDatos(error.message); }
   };
+  const saveDetail = async (codigo, field, value) => {
+    const nextDetails = { ...(detalles[codigo] || {}), [field]: value };
+    setDetalles((previous) => ({ ...previous, [codigo]: nextDetails }));
+    const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
+    try {
+      await (await getInspectionStore()).saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: r[codigo] || null, nota: notas[codigo] || '', detalles: nextDetails, catalogVersion });
+      setErrorDatos('');
+    } catch (error) { setErrorDatos(error.message); }
+  };
+  const saveCorrectiveAction = async (codigo, idItem) => {
+    const descripcion = String(borradoresAcciones[codigo] || '').trim();
+    if (r[codigo] !== 'No') { setErrorDatos('Primero registrá “Hay peligro” para conservar el hallazgo original.'); return; }
+    try {
+      const store = await getInspectionStore();
+      const record = await store.getItemRecord(DEFAULT_INSTANCE_ID, idItem);
+      if (record && record.respuesta !== 'No') throw new Error('La respuesta cambió desde que se abrió este ítem. Recargalo y volvé a verificar antes de registrar la acción.');
+      const responseRecord = await store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, ...(record ? {} : { respuesta: 'No', respuestaRegistradaEn: null }), nota: notas[codigo] || record?.nota || '', detalles: detalles[codigo] || record?.detalles || {}, catalogVersion: record?.catalogVersion || catalogVersion });
+      if (responseRecord.respuesta !== 'No') throw new Error('La respuesta cambió mientras se registraba la acción. Recargá el ítem y volvé a verificar.');
+      const action = createCorrectiveAction({ descripcion, hallazgoOriginal: { respuesta: 'No', respuestaRegistradaEn: responseRecord.respuestaRegistradaEn, nota: responseRecord.nota, catalogVersion: responseRecord.catalogVersion }, catalogVersion });
+      const updated = await store.addCorrectiveAction(DEFAULT_INSTANCE_ID, idItem, action);
+      setAccionesCorrectivas((previous) => ({ ...previous, [codigo]: updated.accionesCorrectivas }));
+      setBorradoresAcciones((previous) => ({ ...previous, [codigo]: '' }));
+      setErrorDatos('');
+    } catch (error) { setErrorDatos(error.message); }
+  };
   const setResp = (codigo, val) => {
+    if ((accionesCorrectivas[codigo] || []).length) { setErrorDatos('La respuesta original está protegida porque ya tiene una acción correctiva registrada.'); return; }
     setRespuestas((prev) => {
       const values = { ...(prev[ambiente] || {}) };
       if (values[codigo] === val) delete values[codigo]; else values[codigo] = val;
@@ -411,7 +443,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     });
     const answer = r[codigo] === val ? null : val;
     const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
-    getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, nota: notas[codigo] || '', catalogVersion }).catch((error) => setErrorDatos(error.message));
+    getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, respuestaRegistradaEn: answer ? new Date().toISOString() : null, nota: notas[codigo] || '', detalles: detalles[codigo] || {}, catalogVersion }).catch((error) => setErrorDatos(error.message));
   };
   const addPhoto = async (event, codigo, idItem) => {
     const file = event.target.files?.[0]; event.target.value = '';
@@ -439,19 +471,34 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
         {errorDatos && <div role="alert" style={{ fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 }}>{errorDatos}</div>}
         {items.map((it) => {
           const val = r[it.c]; const itemPhotos = fotos[it.c] || [];
+          const guidance = guidanceForItem(it.t, { luz: visita?.luz || '' });
+          const itemDetails = detalles[it.c] || {};
+          const actions = accionesCorrectivas[it.c] || [];
+          const recommendation = guidance?.kind === 'smoke' ? smokeDetectorRecommendation(itemDetails, val) : null;
           return (
             <div key={it.c} style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 10 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 <div style={{ fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 }}>#{it.c}</div>
                 <div style={{ flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 }}>{it.t}{it.cci && <span style={{ color: RED, marginLeft: 6 }} title="Condición crítica inmediata">⚠</span>}</div>
               </div>
+              {guidance?.kind === 'lighting' && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 }}>{guidance.message}</div>}
+              {guidance?.kind === 'plants' && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 }}>{guidance.message}</div>}
+              {guidance?.kind === 'smoke' && <div style={{ background: '#F2F5F7', borderRadius: 9, padding: 10, marginTop: 9 }}>
+                <div style={{ fontFamily: FONT_UI, fontSize: 12, color: INK, marginBottom: 6 }}>Registro descriptivo del detector (no cambia la respuesta ni el ICS).</div>
+                <label style={lbl}>Existencia</label><select value={itemDetails.presencia || ''} onChange={(event) => saveDetail(it.c, 'presencia', event.target.value)} style={inp}><option value="">Sin verificar</option><option value="presente">Presente</option><option value="ausente">Ausente</option></select>
+                <label style={lbl}>Estado</label><select value={itemDetails.estado || ''} onChange={(event) => saveDetail(it.c, 'estado', event.target.value)} style={inp}><option value="">Sin verificar</option><option value="en-servicio">En servicio</option><option value="fuera-de-servicio">Fuera de servicio</option></select>
+                <label style={lbl}>Funcionamiento</label><select value={itemDetails.funcionamiento || ''} onChange={(event) => saveDetail(it.c, 'funcionamiento', event.target.value)} style={inp}><option value="">Sin verificar</option><option value="funciona">Probado: funciona</option><option value="no-funciona">Probado: no funciona</option><option value="no-probado">No probado</option></select>
+                {recommendation && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: INK, background: '#FFF8E8', padding: 9, borderRadius: 7, marginTop: 8 }}><strong>{recommendation.titulo}</strong><div style={{ marginTop: 4 }}>{recommendation.prioridad}</div><div style={{ marginTop: 4 }}>{recommendation.alternativa}</div><div style={{ marginTop: 4, color: MUTE }}>{recommendation.normativa}</div><label style={{ ...lbl, marginTop: 8 }}>Alternativa acorde al presupuesto del hogar (opcional)</label><textarea value={itemDetails.alternativaEconomica || ''} onChange={(event) => saveDetail(it.c, 'alternativaEconomica', event.target.value)} rows={2} placeholder="Acuerdo o próximo paso factible" style={{ ...inp, resize: 'vertical' }} /></div>}
+              </div>}
               <div style={{ fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 }}>¿Se observa este peligro?</div>
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 {OPCIONES.map((op) => {
                   const active = val === op.value; const tone = op.value === 'Sí' ? GREEN : op.value === 'No' ? RED : MUTE; const bg = op.value === 'Sí' ? GREEN_BG : op.value === 'No' ? RED_BG : '#EEECE4';
-                  return <button key={op.value} onClick={() => setResp(it.c, op.value)} style={{ flex: 1, padding: '9px 4px', borderRadius: 9, cursor: 'pointer', border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 }}>{op.label}</button>;
+                  return <button key={op.value} disabled={actions.length > 0} onClick={() => setResp(it.c, op.value)} style={{ flex: 1, padding: '9px 4px', borderRadius: 9, cursor: actions.length ? 'not-allowed' : 'pointer', opacity: actions.length ? 0.65 : 1, border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 }}>{op.label}</button>;
                 })}
               </div>
+              {actions.length > 0 && <div style={{ marginTop: 9, padding: 9, background: GREEN_BG, borderRadius: 8, fontFamily: FONT_UI, fontSize: 12, color: INK }}><strong>Hallazgo original conservado: Hay peligro (No).</strong>{actions.map((action) => <div key={action.id} style={{ marginTop: 6 }}><div>Acción: {action.descripcion}</div><div style={{ color: MUTE }}>Registrada {new Date(action.fechaHora).toLocaleString()} · Catálogo {action.catalogVersion || 'sin versión registrada'}{action.hallazgoOriginal.nota && <> · Nota original: {action.hallazgoOriginal.nota}</>}</div></div>)}</div>}
+              {val === 'No' && <div style={{ marginTop: 10, padding: 10, border: `1px solid ${LINE}`, borderRadius: 9 }}><label style={lbl}>Acción correctiva realizada durante la inspección (opcional)</label><textarea value={borradoresAcciones[it.c] || ''} onChange={(event) => setBorradoresAcciones((previous) => ({ ...previous, [it.c]: event.target.value }))} rows={2} placeholder="Qué hizo el inspector para corregir o reducir el peligro" style={{ ...inp, resize: 'vertical' }} /><button disabled={!String(borradoresAcciones[it.c] || '').trim()} onClick={() => saveCorrectiveAction(it.c, it.id)} style={{ ...btnGhost, marginTop: 6, opacity: String(borradoresAcciones[it.c] || '').trim() ? 1 : 0.55 }}>Registrar acción sin borrar el hallazgo</button></div>}
               <label style={{ ...lbl, marginTop: 12 }}>Nota (opcional)</label>
               <textarea value={notas[it.c] || ''} onChange={(event) => saveNote(it.c, event.target.value)} rows={2} placeholder="Observación del ítem" style={{ ...inp, resize: 'vertical' }} />
               <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 12 }}>Fotos de evidencia ({itemPhotos.length}/3)</div>
@@ -483,9 +530,9 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
   }), { total: 0, si: 0, no: 0, nc: 0, noObservables: 0, otros: 0, pendientes: 0 });
   const globalCCI = inspection.vivienda.cciVeto;
   const globalStatus = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: globalCCI });
-  const homeTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
+  const homeTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
   const globalTone = homeTones[globalStatus.riskStatus] || 'mute';
-  const globalLabel = { SIN_DATOS: 'Sin datos aún', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', REQUIERE_VERIFICACION: 'Requiere verificación', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' }[globalStatus.riskStatus];
+  const globalLabel = { SIN_DATOS: 'Sin datos aún', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' }[globalStatus.riskStatus];
   const bg = { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[globalTone];
   return (
     <div>
@@ -630,7 +677,7 @@ export default function CasaSeguraApp() {
           onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
-        <ChecklistAmbiente ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion}
+        <ChecklistAmbiente ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} visita={visita}
           onBack={() => backTo('lista')} />
       )}
       {screen === 'resumen' && (

@@ -36306,7 +36306,47 @@
   function ensureItemRecord(record) {
     const idAmbienteInstancia = record.idAmbienteInstancia || DEFAULT_INSTANCE_ID;
     const idItem = String(record.idItem || "");
-    return { ...record, idAmbienteInstancia, idItem, key: itemRecordKey(idAmbienteInstancia, idItem), nota: String(record.nota || ""), respuesta: record.respuesta ?? null };
+    return { ...record, idAmbienteInstancia, idItem, key: itemRecordKey(idAmbienteInstancia, idItem), nota: String(record.nota || ""), respuesta: record.respuesta ?? null, accionesCorrectivas: Array.isArray(record.accionesCorrectivas) ? record.accionesCorrectivas : [] };
+  }
+  function mergeItemRecord(currentRecord, incomingRecord) {
+    const incoming = ensureItemRecord(incomingRecord);
+    const current = ensureItemRecord(currentRecord || { idAmbienteInstancia: incoming.idAmbienteInstancia, idItem: incoming.idItem });
+    const requestedAnswer = Object.hasOwn(incomingRecord, "respuesta") ? incomingRecord.respuesta ?? null : current.respuesta;
+    const hasCorrectiveActions = current.accionesCorrectivas.length > 0;
+    if (hasCorrectiveActions && requestedAnswer !== "No") {
+      throw new Error("No se puede modificar ni borrar la respuesta Hay peligro (No): el \xEDtem tiene acciones correctivas registradas.");
+    }
+    const hasIncomingAnswerTimestamp = Object.hasOwn(incomingRecord, "respuestaRegistradaEn");
+    const currentHasAnswerTimestamp = Object.hasOwn(currentRecord || {}, "respuestaRegistradaEn");
+    if (hasCorrectiveActions && hasIncomingAnswerTimestamp && (!currentHasAnswerTimestamp || !Object.is(incomingRecord.respuestaRegistradaEn, current.respuestaRegistradaEn))) {
+      throw new Error("No se puede modificar ni borrar la marca temporal del hallazgo original: el \xEDtem tiene acciones correctivas registradas.");
+    }
+    return ensureItemRecord({ ...current, ...incoming, respuesta: requestedAnswer, accionesCorrectivas: current.accionesCorrectivas });
+  }
+  function createCorrectiveAction({ descripcion, hallazgoOriginal, catalogVersion, now = () => /* @__PURE__ */ new Date(), idFactory = () => globalThis.crypto?.randomUUID?.() || "accion-" + Date.now() + "-" + Math.random().toString(36).slice(2) } = {}) {
+    const text = String(descripcion || "").trim();
+    if (!text) throw new Error("Describ\xED la acci\xF3n correctiva realizada.");
+    if (!hallazgoOriginal || hallazgoOriginal.respuesta !== "No") throw new Error("La acci\xF3n debe conservar un hallazgo original Hay peligro (No).");
+    const fechaHora = now().toISOString();
+    return {
+      id: idFactory(),
+      fechaHora,
+      descripcion: text,
+      catalogVersion: catalogVersion || hallazgoOriginal.catalogVersion || null,
+      hallazgoOriginal: {
+        respuesta: "No",
+        respuestaRegistradaEn: hallazgoOriginal.respuestaRegistradaEn || null,
+        nota: String(hallazgoOriginal.nota || ""),
+        catalogVersion: hallazgoOriginal.catalogVersion || catalogVersion || null
+      }
+    };
+  }
+  function appendAction(record, action) {
+    if (action?.hallazgoOriginal?.respuesta !== "No") throw new Error("La acci\xF3n debe conservar el hallazgo original Hay peligro (No).");
+    if (record.respuesta !== "No") throw new Error("Solo se registra una acci\xF3n correctiva si el hallazgo original sigue siendo Hay peligro (No).");
+    if ((record.respuestaRegistradaEn || null) !== (action.hallazgoOriginal.respuestaRegistradaEn || null)) throw new Error("El hallazgo cambi\xF3 desde que se prepar\xF3 la acci\xF3n correctiva; recarg\xE1 el \xEDtem y volv\xE9 a verificarlo.");
+    if (record.accionesCorrectivas.some((entry) => entry.id === action.id)) return record;
+    return ensureItemRecord({ ...record, respuesta: "No", accionesCorrectivas: [...record.accionesCorrectivas, action] });
   }
   function requestResult(request) {
     return new Promise((resolve, reject) => {
@@ -36351,11 +36391,49 @@
         const tx = db.transaction(STORE_ITEMS, "readwrite");
         const done = transactionResult(tx);
         const store = tx.objectStore(STORE_ITEMS);
-        const value = ensureItemRecord(record);
-        const get = store.get(value.key);
-        get.onsuccess = () => store.put({ ...get.result || {}, ...value });
-        await done;
-        return this.getItemRecord(value.idAmbienteInstancia, value.idItem);
+        const key = itemRecordKey(record.idAmbienteInstancia || DEFAULT_INSTANCE_ID, record.idItem);
+        let validationError = null;
+        const get = store.get(key);
+        get.onsuccess = () => {
+          try {
+            store.put(mergeItemRecord(get.result || null, record));
+          } catch (error) {
+            validationError = error;
+            tx.abort();
+          }
+        };
+        try {
+          await done;
+        } catch (error) {
+          if (validationError) throw validationError;
+          throw error;
+        }
+        return this.getItemRecord(record.idAmbienteInstancia || DEFAULT_INSTANCE_ID, record.idItem);
+      },
+      async addCorrectiveAction(instanceId, itemId, action) {
+        const db = await database;
+        const tx = db.transaction(STORE_ITEMS, "readwrite");
+        const done = transactionResult(tx);
+        const store = tx.objectStore(STORE_ITEMS);
+        const key = itemRecordKey(instanceId, itemId);
+        let validationError = null;
+        const get = store.get(key);
+        get.onsuccess = () => {
+          try {
+            const current = ensureItemRecord(get.result || { idAmbienteInstancia: instanceId, idItem: itemId });
+            store.put(appendAction(current, action));
+          } catch (error) {
+            validationError = error;
+            tx.abort();
+          }
+        };
+        try {
+          await done;
+        } catch (error) {
+          if (validationError) throw validationError;
+          throw error;
+        }
+        return this.getItemRecord(instanceId, itemId);
       },
       async listPhotos(instanceId, itemId) {
         const db = await database;
@@ -36454,6 +36532,30 @@
     return sharedStore;
   }
 
+  // app/inspection-guidance.mjs
+  function guidanceForItem(text, { luz = "" } = {}) {
+    const value = String(text || "").toLocaleLowerCase("es-AR");
+    if (value.includes("iluminaci\xF3n insuficiente")) {
+      const message = luz === "d\xEDa" ? "La observaci\xF3n de d\xEDa no confirma la iluminaci\xF3n artificial nocturna. Si no pudiste verificarla de noche, registr\xE1 N/O para este \xEDtem." : luz === "noche" ? "Contexto de observaci\xF3n: noche. Registr\xE1 si la iluminaci\xF3n disponible permite el uso o la circulaci\xF3n previstos." : luz === "ambas" ? "Contexto de observaci\xF3n: d\xEDa y noche. Anot\xE1 en la nota si encontraste diferencias entre ambos momentos." : "Indic\xE1 en Datos de la visita si la observaci\xF3n fue de d\xEDa, de noche o en ambos momentos. No infieras iluminaci\xF3n nocturna desde una visita diurna.";
+      return { kind: "lighting", message };
+    }
+    if (value.includes("detector de humo")) return { kind: "smoke" };
+    if (value.includes("plantas ornamentales t\xF3xicas")) {
+      return { kind: "plants", message: "Marc\xE1 Hay peligro solo si la planta fue identificada como t\xF3xica y est\xE1 al alcance. Si no pudiste identificarla, us\xE1 N/O y anot\xE1 la observaci\xF3n; sequedad o pelusas por s\xED solas no identifican toxicidad." };
+    }
+    return null;
+  }
+  function smokeDetectorRecommendation(details = {}, response = null) {
+    const issue = response === "No" || details.presencia === "ausente" || details.estado === "fuera-de-servicio" || details.funcionamiento === "no-funciona";
+    if (!issue) return null;
+    return {
+      titulo: "Sugerencia preventiva (no es una obligaci\xF3n normativa autom\xE1tica)",
+      prioridad: "Prioridad preventiva: planificar la reparaci\xF3n o reposici\xF3n de un detector ausente o fuera de servicio y registrar un plazo factible para el hogar.",
+      alternativa: "Si el presupuesto es limitado, consultar primero la reparaci\xF3n y comparar opciones compatibles con las indicaciones del fabricante o de personal id\xF3neo; explorar asistencia local disponible. No elegir solo por precio.",
+      normativa: "La app no determina obligaciones legales. Confirm\xE1 los requisitos aplicables a la vivienda y jurisdicci\xF3n antes de presentarlos como obligaci\xF3n."
+    };
+  }
+
   // app/completion.mjs
   var count = (value) => Number.isFinite(value) && value > 0 ? value : 0;
   function summarizeCompletion(result) {
@@ -36474,9 +36576,11 @@
     else completionStatus = "COMPLETO";
     let riskStatus;
     if (result.cciVeto) riskStatus = "CRITICO";
-    else if (evaluadas > 0) riskStatus = result.estado;
     else if (aplicables === 0) riskStatus = "SIN_ITEMS_APLICABLES";
-    else if (noObservadas > 0) riskStatus = "REQUIERE_VERIFICACION";
+    else if (completionStatus === "REQUIERE_VERIFICACION") riskStatus = "REQUIERE_VERIFICACION";
+    else if (completionStatus === "INCOMPLETO") riskStatus = "INCOMPLETO";
+    else if (completionStatus === "REQUIERE_REVISION") riskStatus = "REQUIERE_REVISION";
+    else if (evaluadas > 0) riskStatus = result.estado;
     else riskStatus = "SIN_EVALUAR";
     const completionLabels = {
       SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables",
@@ -36670,7 +36774,7 @@
   function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos }) {
     const totalAmb = AMBIENTES.length;
     const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: "#fff", marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: "#9FB6CC", textTransform: "uppercase" } }, "Prototipo de campo"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 } }, "Inspecci\xF3n en curso"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 18, marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, ocupantes.length), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ocupantes cargados")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, iniciados, "/", totalAmb), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ambientes iniciados")))), errorDatos && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", style: { padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 } }, errorDatos), /* @__PURE__ */ import_react.default.createElement("div", { style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 } }, "Datos de la visita (opcionales)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 } }, "Inicio autom\xE1tico: ", visita?.startedAt ? new Date(visita.startedAt).toLocaleString() : "pendiente"), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Clima"), /* @__PURE__ */ import_react.default.createElement("select", { value: visita?.clima || "", onChange: (event) => onVisitChange({ ...visita, clima: event.target.value }), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin especificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "seco" }, "Seco"), /* @__PURE__ */ import_react.default.createElement("option", { value: "lluvia" }, "Lluvia")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Luz"), /* @__PURE__ */ import_react.default.createElement("select", { value: visita?.luz || "", onChange: (event) => onVisitChange({ ...visita, luz: event.target.value }), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin especificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "d\xEDa" }, "D\xEDa"), /* @__PURE__ */ import_react.default.createElement("option", { value: "noche" }, "Noche")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Nota libre"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: visita?.nota || "", onChange: (event) => onVisitChange({ ...visita, nota: event.target.value }), rows: 2, placeholder: "Observaciones de la visita", style: { ...inp, resize: "vertical" } })), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F46A}", sub: ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : "Empez\xE1 por ac\xE1", onClick: () => onGo("ficha") }, "Ocupantes de la vivienda"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CB}", sub: "Eleg\xED un ambiente y respond\xE9 el checklist", onClick: () => onGo("lista") }, "Inspeccionar ambiente"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CA}", sub: "ICS real por ambiente, calculado al toque", onClick: () => onGo("resumen") }, "Ver resumen de la vivienda"), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Prototipo interactivo \u2014 simplificaci\xF3n deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas r\xE1pido para validar la l\xF3gica en campo."));
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: "#fff", marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: "#9FB6CC", textTransform: "uppercase" } }, "Prototipo de campo"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 } }, "Inspecci\xF3n en curso"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 18, marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, ocupantes.length), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ocupantes cargados")), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 } }, iniciados, "/", totalAmb), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: "#B9CBDC" } }, "ambientes iniciados")))), errorDatos && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", style: { padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 } }, errorDatos), /* @__PURE__ */ import_react.default.createElement("div", { style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 } }, "Datos de la visita (opcionales)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 } }, "Inicio autom\xE1tico: ", visita?.startedAt ? new Date(visita.startedAt).toLocaleString() : "pendiente"), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Clima"), /* @__PURE__ */ import_react.default.createElement("select", { value: visita?.clima || "", onChange: (event) => onVisitChange({ ...visita, clima: event.target.value }), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin especificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "seco" }, "Seco"), /* @__PURE__ */ import_react.default.createElement("option", { value: "lluvia" }, "Lluvia")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Luz observada"), /* @__PURE__ */ import_react.default.createElement("select", { value: visita?.luz || "", onChange: (event) => onVisitChange({ ...visita, luz: event.target.value }), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin especificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "d\xEDa" }, "D\xEDa"), /* @__PURE__ */ import_react.default.createElement("option", { value: "noche" }, "Noche"), /* @__PURE__ */ import_react.default.createElement("option", { value: "ambas" }, "Ambas (d\xEDa y noche)")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Nota libre"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: visita?.nota || "", onChange: (event) => onVisitChange({ ...visita, nota: event.target.value }), rows: 2, placeholder: "Observaciones de la visita", style: { ...inp, resize: "vertical" } })), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F46A}", sub: ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : "Empez\xE1 por ac\xE1", onClick: () => onGo("ficha") }, "Ocupantes de la vivienda"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CB}", sub: "Eleg\xED un ambiente y respond\xE9 el checklist", onClick: () => onGo("lista") }, "Inspeccionar ambiente"), /* @__PURE__ */ import_react.default.createElement(BigButton, { icon: "\u{1F4CA}", sub: "ICS real por ambiente, calculado al toque", onClick: () => onGo("resumen") }, "Ver resumen de la vivienda"), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Prototipo interactivo \u2014 simplificaci\xF3n deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas r\xE1pido para validar la l\xF3gica en campo."));
   }
   function FormPersona({ persona, onSave, onCancel }) {
     const [p, setP] = useState(persona || { id: uid(), nombre: "", edad: "", cond: {} });
@@ -36743,8 +36847,8 @@
   function statusFor(ambiente, inspection) {
     const result = inspection.porAmbiente[ambiente];
     const metrics = summarizeCompletion(result);
-    const riskTones = { SIN_DATOS: "mute", SIN_EVALUAR: "mute", SIN_ITEMS_APLICABLES: "mute", REQUIERE_VERIFICACION: "amber", REVISION_REQUERIDA: "amber", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
-    const riskLabels = { SIN_DATOS: "Sin empezar", SIN_EVALUAR: "Sin evaluar", SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables", REQUIERE_VERIFICACION: "Requiere verificaci\xF3n", REVISION_REQUERIDA: "Revisi\xF3n requerida", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" };
+    const riskTones = { SIN_DATOS: "mute", SIN_EVALUAR: "mute", SIN_ITEMS_APLICABLES: "mute", INCOMPLETO: "amber", REQUIERE_VERIFICACION: "amber", REQUIERE_REVISION: "amber", REVISION_REQUERIDA: "amber", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
+    const riskLabels = { SIN_DATOS: "Sin empezar", SIN_EVALUAR: "Sin evaluar", SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables", INCOMPLETO: "Incompleto", REQUIERE_VERIFICACION: "Requiere verificaci\xF3n", REQUIERE_REVISION: "Revisi\xF3n requerida", REVISION_REQUERIDA: "Revisi\xF3n requerida", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" };
     const completionTones = { SIN_ITEMS_APLICABLES: "mute", REQUIERE_VERIFICACION: "amber", INCOMPLETO: "amber", REQUIERE_REVISION: "amber", COMPLETO: "green" };
     return {
       ...metrics,
@@ -36783,10 +36887,13 @@
     { value: "N/C", label: "N/C" },
     { value: "N/O", label: "N/O" }
   ];
-  function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion }) {
+  function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion, visita }) {
     const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
     const r = respuestas[ambiente] || {};
     const [notas, setNotas] = useState({});
+    const [detalles, setDetalles] = useState({});
+    const [accionesCorrectivas, setAccionesCorrectivas] = useState({});
+    const [borradoresAcciones, setBorradoresAcciones] = useState({});
     const [fotos, setFotos] = useState({});
     const [errorDatos, setErrorDatos] = useState("");
     const previewUrls = useRef([]);
@@ -36811,6 +36918,8 @@
           });
           if (active) {
             setNotas(Object.fromEntries(records.filter(Boolean).map((record) => [Number(record.idItem.slice(record.idItem.indexOf("-") + 1)), record.nota || ""])));
+            setDetalles(Object.fromEntries(records.filter((record) => record?.detalles).map((record) => [Number(record.idItem.slice(record.idItem.indexOf("-") + 1)), record.detalles])));
+            setAccionesCorrectivas(Object.fromEntries(records.filter((record) => record?.accionesCorrectivas?.length).map((record) => [Number(record.idItem.slice(record.idItem.indexOf("-") + 1)), record.accionesCorrectivas])));
             setFotos(photoMap);
             setErrorDatos("");
           } else urls.forEach((url) => URL.revokeObjectURL(url));
@@ -36833,7 +36942,43 @@
         setErrorDatos(error.message);
       }
     };
+    const saveDetail = async (codigo, field, value) => {
+      const nextDetails = { ...detalles[codigo] || {}, [field]: value };
+      setDetalles((previous) => ({ ...previous, [codigo]: nextDetails }));
+      const idItem = RESPONSE_IDS.get(ambiente + "::" + codigo);
+      try {
+        await (await getInspectionStore()).saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: r[codigo] || null, nota: notas[codigo] || "", detalles: nextDetails, catalogVersion });
+        setErrorDatos("");
+      } catch (error) {
+        setErrorDatos(error.message);
+      }
+    };
+    const saveCorrectiveAction = async (codigo, idItem) => {
+      const descripcion = String(borradoresAcciones[codigo] || "").trim();
+      if (r[codigo] !== "No") {
+        setErrorDatos("Primero registr\xE1 \u201CHay peligro\u201D para conservar el hallazgo original.");
+        return;
+      }
+      try {
+        const store = await getInspectionStore();
+        const record = await store.getItemRecord(DEFAULT_INSTANCE_ID, idItem);
+        if (record && record.respuesta !== "No") throw new Error("La respuesta cambi\xF3 desde que se abri\xF3 este \xEDtem. Recargalo y volv\xE9 a verificar antes de registrar la acci\xF3n.");
+        const responseRecord = await store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, ...record ? {} : { respuesta: "No", respuestaRegistradaEn: null }, nota: notas[codigo] || record?.nota || "", detalles: detalles[codigo] || record?.detalles || {}, catalogVersion: record?.catalogVersion || catalogVersion });
+        if (responseRecord.respuesta !== "No") throw new Error("La respuesta cambi\xF3 mientras se registraba la acci\xF3n. Recarg\xE1 el \xEDtem y volv\xE9 a verificar.");
+        const action = createCorrectiveAction({ descripcion, hallazgoOriginal: { respuesta: "No", respuestaRegistradaEn: responseRecord.respuestaRegistradaEn, nota: responseRecord.nota, catalogVersion: responseRecord.catalogVersion }, catalogVersion });
+        const updated = await store.addCorrectiveAction(DEFAULT_INSTANCE_ID, idItem, action);
+        setAccionesCorrectivas((previous) => ({ ...previous, [codigo]: updated.accionesCorrectivas }));
+        setBorradoresAcciones((previous) => ({ ...previous, [codigo]: "" }));
+        setErrorDatos("");
+      } catch (error) {
+        setErrorDatos(error.message);
+      }
+    };
     const setResp = (codigo, val) => {
+      if ((accionesCorrectivas[codigo] || []).length) {
+        setErrorDatos("La respuesta original est\xE1 protegida porque ya tiene una acci\xF3n correctiva registrada.");
+        return;
+      }
       setRespuestas((prev) => {
         const values = { ...prev[ambiente] || {} };
         if (values[codigo] === val) delete values[codigo];
@@ -36845,7 +36990,7 @@
       });
       const answer = r[codigo] === val ? null : val;
       const idItem = RESPONSE_IDS.get(ambiente + "::" + codigo);
-      getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, nota: notas[codigo] || "", catalogVersion }).catch((error) => setErrorDatos(error.message));
+      getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, respuestaRegistradaEn: answer ? (/* @__PURE__ */ new Date()).toISOString() : null, nota: notas[codigo] || "", detalles: detalles[codigo] || {}, catalogVersion }).catch((error) => setErrorDatos(error.message));
     };
     const addPhoto = async (event, codigo, idItem) => {
       const file = event.target.files?.[0];
@@ -36875,12 +37020,16 @@
     return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement(TopBar, { title: ambiente, onBack }), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: "10px 16px 100px" } }, errorDatos && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", style: { fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 } }, errorDatos), items.map((it) => {
       const val = r[it.c];
       const itemPhotos = fotos[it.c] || [];
-      return /* @__PURE__ */ import_react.default.createElement("div", { key: it.c, style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "flex-start" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 } }, "#", it.c), /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 } }, it.t, it.cci && /* @__PURE__ */ import_react.default.createElement("span", { style: { color: RED, marginLeft: 6 }, title: "Condici\xF3n cr\xEDtica inmediata" }, "\u26A0"))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 } }, "\xBFSe observa este peligro?"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 6, marginTop: 6 } }, OPCIONES.map((op) => {
+      const guidance = guidanceForItem(it.t, { luz: visita?.luz || "" });
+      const itemDetails = detalles[it.c] || {};
+      const actions = accionesCorrectivas[it.c] || [];
+      const recommendation = guidance?.kind === "smoke" ? smokeDetectorRecommendation(itemDetails, val) : null;
+      return /* @__PURE__ */ import_react.default.createElement("div", { key: it.c, style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "flex-start" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 } }, "#", it.c), /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 } }, it.t, it.cci && /* @__PURE__ */ import_react.default.createElement("span", { style: { color: RED, marginLeft: 6 }, title: "Condici\xF3n cr\xEDtica inmediata" }, "\u26A0"))), guidance?.kind === "lighting" && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 } }, guidance.message), guidance?.kind === "plants" && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 } }, guidance.message), guidance?.kind === "smoke" && /* @__PURE__ */ import_react.default.createElement("div", { style: { background: "#F2F5F7", borderRadius: 9, padding: 10, marginTop: 9 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: INK, marginBottom: 6 } }, "Registro descriptivo del detector (no cambia la respuesta ni el ICS)."), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Existencia"), /* @__PURE__ */ import_react.default.createElement("select", { value: itemDetails.presencia || "", onChange: (event) => saveDetail(it.c, "presencia", event.target.value), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin verificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "presente" }, "Presente"), /* @__PURE__ */ import_react.default.createElement("option", { value: "ausente" }, "Ausente")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Estado"), /* @__PURE__ */ import_react.default.createElement("select", { value: itemDetails.estado || "", onChange: (event) => saveDetail(it.c, "estado", event.target.value), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin verificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "en-servicio" }, "En servicio"), /* @__PURE__ */ import_react.default.createElement("option", { value: "fuera-de-servicio" }, "Fuera de servicio")), /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Funcionamiento"), /* @__PURE__ */ import_react.default.createElement("select", { value: itemDetails.funcionamiento || "", onChange: (event) => saveDetail(it.c, "funcionamiento", event.target.value), style: inp }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, "Sin verificar"), /* @__PURE__ */ import_react.default.createElement("option", { value: "funciona" }, "Probado: funciona"), /* @__PURE__ */ import_react.default.createElement("option", { value: "no-funciona" }, "Probado: no funciona"), /* @__PURE__ */ import_react.default.createElement("option", { value: "no-probado" }, "No probado")), recommendation && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: INK, background: "#FFF8E8", padding: 9, borderRadius: 7, marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement("strong", null, recommendation.titulo), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 4 } }, recommendation.prioridad), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 4 } }, recommendation.alternativa), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 4, color: MUTE } }, recommendation.normativa), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...lbl, marginTop: 8 } }, "Alternativa acorde al presupuesto del hogar (opcional)"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: itemDetails.alternativaEconomica || "", onChange: (event) => saveDetail(it.c, "alternativaEconomica", event.target.value), rows: 2, placeholder: "Acuerdo o pr\xF3ximo paso factible", style: { ...inp, resize: "vertical" } }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 } }, "\xBFSe observa este peligro?"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 6, marginTop: 6 } }, OPCIONES.map((op) => {
         const active = val === op.value;
         const tone = op.value === "S\xED" ? GREEN : op.value === "No" ? RED : MUTE;
         const bg = op.value === "S\xED" ? GREEN_BG : op.value === "No" ? RED_BG : "var(--mutebg)";
-        return /* @__PURE__ */ import_react.default.createElement("button", { key: op.value, onClick: () => setResp(it.c, op.value), style: { flex: 1, padding: "9px 4px", borderRadius: 9, cursor: "pointer", border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 } }, op.label);
-      })), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...lbl, marginTop: 12 } }, "Nota (opcional)"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: notas[it.c] || "", onChange: (event) => saveNote(it.c, event.target.value), rows: 2, placeholder: "Observaci\xF3n del \xEDtem", style: { ...inp, resize: "vertical" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 12 } }, "Fotos de evidencia (", itemPhotos.length, "/3)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: { ...btnGhost, display: "block", textAlign: "center", cursor: "pointer" } }, "\u{1F4F7} C\xE1mara", /* @__PURE__ */ import_react.default.createElement("input", { type: "file", accept: "image/*", capture: "environment", onChange: (event) => addPhoto(event, it.c, it.id), style: { display: "none" } })), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...btnGhost, display: "block", textAlign: "center", cursor: "pointer" } }, "\u{1F5BC} Galer\xEDa", /* @__PURE__ */ import_react.default.createElement("input", { type: "file", accept: "image/*", onChange: (event) => addPhoto(event, it.c, it.id), style: { display: "none" } }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 5 } }, "Evit\xE1 caras, n\xFAmero de casa y documentos."), itemPhotos.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 } }, itemPhotos.map((photo) => /* @__PURE__ */ import_react.default.createElement("div", { key: photo.id, style: { width: 92 } }, /* @__PURE__ */ import_react.default.createElement("img", { src: photo.previewUrl, alt: "Evidencia del \xEDtem", style: { width: 92, height: 76, borderRadius: 8, objectFit: "cover" } }), /* @__PURE__ */ import_react.default.createElement("button", { onClick: () => deletePhoto(it.c, photo), style: { ...btnGhost, width: "100%", padding: 5, fontSize: 11 } }, "Borrar"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 9, color: MUTE } }, new Date(photo.fechaHora).toLocaleString())))));
+        return /* @__PURE__ */ import_react.default.createElement("button", { key: op.value, disabled: actions.length > 0, onClick: () => setResp(it.c, op.value), style: { flex: 1, padding: "9px 4px", borderRadius: 9, cursor: actions.length ? "not-allowed" : "pointer", opacity: actions.length ? 0.65 : 1, border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 } }, op.label);
+      })), actions.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 9, padding: 9, background: GREEN_BG, borderRadius: 8, fontFamily: FONT_UI, fontSize: 12, color: INK } }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Hallazgo original conservado: Hay peligro (No)."), actions.map((action) => /* @__PURE__ */ import_react.default.createElement("div", { key: action.id, style: { marginTop: 6 } }, /* @__PURE__ */ import_react.default.createElement("div", null, "Acci\xF3n: ", action.descripcion), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: MUTE } }, "Registrada ", new Date(action.fechaHora).toLocaleString(), " \xB7 Cat\xE1logo ", action.catalogVersion || "sin versi\xF3n registrada", action.hallazgoOriginal.nota && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, " \xB7 Nota original: ", action.hallazgoOriginal.nota))))), val === "No" && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 10, padding: 10, border: `1px solid ${LINE}`, borderRadius: 9 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: lbl }, "Acci\xF3n correctiva realizada durante la inspecci\xF3n (opcional)"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: borradoresAcciones[it.c] || "", onChange: (event) => setBorradoresAcciones((previous) => ({ ...previous, [it.c]: event.target.value })), rows: 2, placeholder: "Qu\xE9 hizo el inspector para corregir o reducir el peligro", style: { ...inp, resize: "vertical" } }), /* @__PURE__ */ import_react.default.createElement("button", { disabled: !String(borradoresAcciones[it.c] || "").trim(), onClick: () => saveCorrectiveAction(it.c, it.id), style: { ...btnGhost, marginTop: 6, opacity: String(borradoresAcciones[it.c] || "").trim() ? 1 : 0.55 } }, "Registrar acci\xF3n sin borrar el hallazgo")), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...lbl, marginTop: 12 } }, "Nota (opcional)"), /* @__PURE__ */ import_react.default.createElement("textarea", { value: notas[it.c] || "", onChange: (event) => saveNote(it.c, event.target.value), rows: 2, placeholder: "Observaci\xF3n del \xEDtem", style: { ...inp, resize: "vertical" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 12 } }, "Fotos de evidencia (", itemPhotos.length, "/3)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: { ...btnGhost, display: "block", textAlign: "center", cursor: "pointer" } }, "\u{1F4F7} C\xE1mara", /* @__PURE__ */ import_react.default.createElement("input", { type: "file", accept: "image/*", capture: "environment", onChange: (event) => addPhoto(event, it.c, it.id), style: { display: "none" } })), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...btnGhost, display: "block", textAlign: "center", cursor: "pointer" } }, "\u{1F5BC} Galer\xEDa", /* @__PURE__ */ import_react.default.createElement("input", { type: "file", accept: "image/*", onChange: (event) => addPhoto(event, it.c, it.id), style: { display: "none" } }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 5 } }, "Evit\xE1 caras, n\xFAmero de casa y documentos."), itemPhotos.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 } }, itemPhotos.map((photo) => /* @__PURE__ */ import_react.default.createElement("div", { key: photo.id, style: { width: 92 } }, /* @__PURE__ */ import_react.default.createElement("img", { src: photo.previewUrl, alt: "Evidencia del \xEDtem", style: { width: 92, height: 76, borderRadius: 8, objectFit: "cover" } }), /* @__PURE__ */ import_react.default.createElement("button", { onClick: () => deletePhoto(it.c, photo), style: { ...btnGhost, width: "100%", padding: 5, fontSize: 11 } }, "Borrar"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 9, color: MUTE } }, new Date(photo.fechaHora).toLocaleString())))));
     })));
   }
   function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
@@ -36897,9 +37046,9 @@
     }), { total: 0, si: 0, no: 0, nc: 0, noObservables: 0, otros: 0, pendientes: 0 });
     const globalCCI = inspection.vivienda.cciVeto;
     const globalStatus = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: globalCCI });
-    const homeTones = { SIN_DATOS: "mute", SIN_EVALUAR: "mute", SIN_ITEMS_APLICABLES: "mute", REQUIERE_VERIFICACION: "amber", REVISION_REQUERIDA: "amber", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
+    const homeTones = { SIN_DATOS: "mute", SIN_EVALUAR: "mute", SIN_ITEMS_APLICABLES: "mute", INCOMPLETO: "amber", REQUIERE_VERIFICACION: "amber", REQUIERE_REVISION: "amber", REVISION_REQUERIDA: "amber", CONTROLADO: "green", MODERADO: "amber", CRITICO: "red" };
     const globalTone = homeTones[globalStatus.riskStatus] || "mute";
-    const globalLabel = { SIN_DATOS: "Sin datos a\xFAn", SIN_EVALUAR: "Sin evaluar", SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables", REQUIERE_VERIFICACION: "Requiere verificaci\xF3n", REVISION_REQUERIDA: "Revisi\xF3n requerida", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" }[globalStatus.riskStatus];
+    const globalLabel = { SIN_DATOS: "Sin datos a\xFAn", SIN_EVALUAR: "Sin evaluar", SIN_ITEMS_APLICABLES: "Sin \xEDtems aplicables", INCOMPLETO: "Incompleto", REQUIERE_VERIFICACION: "Requiere verificaci\xF3n", REQUIERE_REVISION: "Revisi\xF3n requerida", REVISION_REQUERIDA: "Revisi\xF3n requerida", CONTROLADO: "Controlado", MODERADO: "Moderado", CRITICO: "Cr\xEDtico" }[globalStatus.riskStatus];
     const bg = { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[globalTone];
     return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement(TopBar, { title: "Resumen de la vivienda", onBack }), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: bg, borderRadius: 14, padding: 18, color: "#fff", marginBottom: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase", opacity: 0.85 } }, "Estado general"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, marginTop: 2 } }, globalLabel), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, lineHeight: 1.7 } }, "Evaluadas ", globalStatus.evaluadas, "/", globalStatus.aplicables, " \xB7 N/C ", globalStatus.noAplicables, " \xB7 N/O ", globalStatus.noObservadas, " \xB7 Pendientes ", globalStatus.pendientes), globalStatus.completionStatus !== "COMPLETO" && globalStatus.completionStatus !== "SIN_ITEMS_APLICABLES" && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, fontFamily: FONT_UI, fontSize: 13, fontWeight: 700 } }, "Evaluaci\xF3n: ", globalStatus.completionLabel), globalCCI && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontSize: 13, marginTop: 6, opacity: 0.95 } }, "Hay al menos un hallazgo con Condici\xF3n Cr\xEDtica Inmediata \u2014 reportalo de inmediato, no esperes al informe.")), rows.map((r) => /* @__PURE__ */ import_react.default.createElement("div", { key: r.a, onClick: () => onOpenAmbiente(r.a), style: { background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: "pointer" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK } }, r.a), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 } }, r.riskStatus !== r.completionStatus && /* @__PURE__ */ import_react.default.createElement(Chip, { tone: r.tone }, r.label), /* @__PURE__ */ import_react.default.createElement(Chip, { tone: r.completionTone }, r.completionLabel))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 10, marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE } }, /* @__PURE__ */ import_react.default.createElement("span", null, "Evaluadas ", r.evaluadas, "/", r.aplicables), /* @__PURE__ */ import_react.default.createElement("span", null, "N/C ", r.noAplicables), /* @__PURE__ */ import_react.default.createElement("span", null, "N/O ", r.noObservadas), /* @__PURE__ */ import_react.default.createElement("span", null, "Pendientes ", r.pendientes), /* @__PURE__ */ import_react.default.createElement("span", null, r.noCount, " hay peligro"), !r.anyCCI && /* @__PURE__ */ import_react.default.createElement("span", null, "ICS real: ", r.ics.toFixed(1))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, padding: 14, background: "var(--notebg)", borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 } }, "Umbrales de sem\xE1foro (provisionales, a calibrar con el piloto): 0 hallazgos = Controlado \xB7 ICS \u2264 20 = Moderado \xB7 ICS > 20 = Cr\xEDtico \xB7 cualquier CCI = Cr\xEDtico autom\xE1tico, sin importar la suma.")));
   }
@@ -37032,6 +37181,7 @@
         respuestas,
         setRespuestas,
         catalogVersion,
+        visita,
         onBack: () => backTo("lista")
       }
     ), screen === "resumen" && /* @__PURE__ */ import_react.default.createElement(
