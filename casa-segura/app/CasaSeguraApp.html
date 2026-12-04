@@ -37072,11 +37072,15 @@
         const r = await loadJSON("cs-respuestas", {});
         const metadata = await loadJSON("cs-inspection-metadata", {});
         const navigation = await loadJSON("cs-navigation", null);
-        let visitData = { startedAt: (/* @__PURE__ */ new Date()).toISOString(), clima: "", luz: "", nota: "" };
+        const legacyContext = await loadJSON("cs-contexto-inspeccion", { clima: "seco", momento: "dia" }) || { clima: "seco", momento: "dia" };
+        const legacyLight = legacyContext.momento === "noche" ? "noche" : legacyContext.momento === "dia" ? "d\xEDa" : "";
+        let visitData = { startedAt: (/* @__PURE__ */ new Date()).toISOString(), clima: legacyContext.clima || "", luz: legacyLight, nota: "" };
         try {
           const store = getInspectionStore();
-          visitData = await store.getVisit() || visitData;
-          if (!visitData.id) await store.saveVisit(visitData);
+          const savedVisit = await store.getVisit();
+          if (savedVisit) visitData = { ...visitData, ...savedVisit, startedAt: savedVisit.startedAt || visitData.startedAt };
+          else await store.saveVisit(visitData);
+          if (savedVisit && !savedVisit.id) await store.saveVisit(visitData);
         } catch (error) {
           setErrorDatos(error.message);
         }
@@ -37147,7 +37151,7 @@
       setLoaded(false);
       const homeStack = [{ screen: "home", ambiente: null }];
       const freshVisit = { startedAt: (/* @__PURE__ */ new Date()).toISOString(), clima: "", luz: "", nota: "" };
-      for (const key of ["cs-ocupantes", "cs-respuestas", "cs-inspection-metadata", "cs-navigation"]) window.localStorage.removeItem(key);
+      for (const key of ["cs-ocupantes", "cs-respuestas", "cs-inspection-metadata", "cs-navigation", "cs-contexto-inspeccion"]) window.localStorage.removeItem(key);
       try {
         const store = getInspectionStore();
         await store.clearAll();

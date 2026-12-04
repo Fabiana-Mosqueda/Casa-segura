@@ -596,8 +596,16 @@ export default function CasaSeguraApp() {
       const r = await loadJSON('cs-respuestas', {});
       const metadata = await loadJSON('cs-inspection-metadata', {});
       const navigation = await loadJSON('cs-navigation', null);
-      let visitData = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
-      try { const store = getInspectionStore(); visitData = await store.getVisit() || visitData; if (!visitData.id) await store.saveVisit(visitData); } catch (error) { setErrorDatos(error.message); }
+      const legacyContext = await loadJSON('cs-contexto-inspeccion', { clima: 'seco', momento: 'dia' }) || { clima: 'seco', momento: 'dia' };
+      const legacyLight = legacyContext.momento === 'noche' ? 'noche' : legacyContext.momento === 'dia' ? 'día' : '';
+      let visitData = { startedAt: new Date().toISOString(), clima: legacyContext.clima || '', luz: legacyLight, nota: '' };
+      try {
+        const store = getInspectionStore();
+        const savedVisit = await store.getVisit();
+        if (savedVisit) visitData = { ...visitData, ...savedVisit, startedAt: savedVisit.startedAt || visitData.startedAt };
+        else await store.saveVisit(visitData);
+        if (savedVisit && !savedVisit.id) await store.saveVisit(visitData);
+      } catch (error) { setErrorDatos(error.message); }
       const restoredStack = normalizeNavigationStack(navigation, AMBIENTES);
       const restoredRoute = restoredStack[restoredStack.length - 1];
       restoreAppHistory(window.history, restoredStack);
@@ -660,7 +668,7 @@ export default function CasaSeguraApp() {
     setResetArmed(false); setLoaded(false);
     const homeStack = [{ screen: 'home', ambiente: null }];
     const freshVisit = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
-    for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation']) window.localStorage.removeItem(key);
+    for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion']) window.localStorage.removeItem(key);
     try { const store = getInspectionStore(); await store.clearAll(); await store.saveVisit(freshVisit); setErrorDatos(''); }
     catch (error) { setErrorDatos(`No se pudieron borrar todos los datos locales: ${error.message}`); }
     restoreAppHistory(window.history, homeStack);
