@@ -42,6 +42,21 @@ describe('datos de inspección por ítem', () => {
     expect(await store.getItemRecord('principal', '001-001')).toMatchObject({ respuesta: 'No', respuestaRegistradaEn: original.respuestaRegistradaEn, nota: 'Nota de seguimiento', accionesCorrectivas: [{ id: 'action-1', hallazgoOriginal: { respuesta: 'No', respuestaRegistradaEn: original.respuestaRegistradaEn, nota: 'Hallazgo original' } }, { id: 'action-2', hallazgoOriginal: { respuesta: 'No', respuestaRegistradaEn: original.respuestaRegistradaEn, nota: 'Hallazgo original' } }] });
   });
 
+  it.each(['Sí', 'N/C', 'N/O'])('no permite cambiar el hallazgo protegido a %s y conserva las acciones', async (respuesta) => {
+    const store = createInMemoryInspectionStore();
+    const idItem = '001-001';
+    const originalTimestamp = '2026-12-03T10:00:00.000Z';
+    await store.saveItemRecord({ idAmbienteInstancia: 'principal', idItem, respuesta: 'No', respuestaRegistradaEn: originalTimestamp, nota: 'Hallazgo original' });
+    const firstAction = createCorrectiveAction({ descripcion: 'Primera medida', hallazgoOriginal: { respuesta: 'No', respuestaRegistradaEn: originalTimestamp, nota: 'Hallazgo original' }, idFactory: () => `protected-${respuesta}` });
+    await store.addCorrectiveAction('principal', idItem, firstAction);
+
+    await expect(store.saveItemRecord({ idAmbienteInstancia: 'principal', idItem, respuesta })).rejects.toThrow('No se puede modificar');
+
+    expect(await store.getItemRecord('principal', idItem)).toMatchObject({ respuesta: 'No', respuestaRegistradaEn: originalTimestamp, accionesCorrectivas: [{ id: `protected-${respuesta}` }] });
+    const secondAction = createCorrectiveAction({ descripcion: 'Segunda medida', hallazgoOriginal: { respuesta: 'No', respuestaRegistradaEn: originalTimestamp, nota: 'Hallazgo original' }, idFactory: () => `second-${respuesta}` });
+    await store.addCorrectiveAction('principal', idItem, secondAction);
+    expect(await store.getItemRecord('principal', idItem)).toMatchObject({ respuesta: 'No', respuestaRegistradaEn: originalTimestamp, accionesCorrectivas: [{ id: `protected-${respuesta}` }, { id: `second-${respuesta}` }] });
+  });
   it('serializa escrituras concurrentes: una acción guardada protege el No y una acción obsoleta se rechaza', async () => {
     const store = createInMemoryInspectionStore();
     const idItem = '001-001';
