@@ -123,7 +123,9 @@ function calculatePersonMV(occupant, risk, catalogFactors, warnings) {
     return 1.0;
   });
 
-  if (riskKey === FALL_RISK && selected.length >= 2) return 2.0;
+  // Techo por combinación: solo cuentan los factores con valor numérico.
+  // Un factor N/D (evidencia insuficiente) no puede empujar el MV hacia arriba.
+  if (riskKey === FALL_RISK && selected.filter((factor) => factor.valor !== null).length >= 2) return 2.0;
   if (values.length === 0) return 1.0;
   return Math.max(...values);
 }

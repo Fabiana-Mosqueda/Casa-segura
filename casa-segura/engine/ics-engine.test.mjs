@@ -123,8 +123,13 @@ describe('factor sin valor: usuario de silla de ruedas (MV v1.2)', () => {
     expect(result.porAmbiente[fall.ambiente].aportes[0].mv).toBe(1);
     expect(result.advertencias).toEqual([expect.objectContaining({ tipo: 'MV_ND', factor: 'Usuario de silla de ruedas (no deambula)' })]);
   });
-  it('documenta la regla vigente: con otro factor de caída cuenta para la combinación (techo 2.0)', () => {
+  it('no cuenta para la combinación: 78 años en silla queda en el MV de la edad (1.6), no en el techo 2.0', () => {
     const result = run({ id: 'p', age: 78, factors: ['Usuario de silla de ruedas (no deambula)'] });
+    expect(result.porAmbiente[fall.ambiente].aportes[0].mv).toBe(1.6);
+    expect(result.advertencias).toHaveLength(1);
+  });
+  it('la combinación sigue aplicando con dos factores con valor', () => {
+    const result = run({ id: 'p', age: 78, factors: ['Usuario de silla de ruedas (no deambula)', 'Déficit visual no corregido'] });
     expect(result.porAmbiente[fall.ambiente].aportes[0].mv).toBe(2);
   });
 });
