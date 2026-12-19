@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
+import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, replaceAppRoute, restoreAppHistory } from './navigation.mjs';
 
 function fakeHistory() {
   return {
@@ -49,5 +49,15 @@ describe('navegación de la app', () => {
 
   it('descarta una pantalla guardada inválida y vuelve a Inicio', () => {
     expect(normalizeNavigationStack({ screen: 'no-existe' }, ['Ingreso'])).toEqual([{ screen: 'home', ambiente: null }]);
+  });
+
+  it('«Siguiente ambiente» reemplaza el ambiente actual y Atrás vuelve a la lista', () => {
+    const history = fakeHistory();
+    const stack = restoreAppHistory(history, [{ screen: 'home', ambiente: null }, { screen: 'lista', ambiente: null }, { screen: 'checklist', ambiente: 'Cocina' }]);
+    const next = replaceAppRoute(history, stack, { screen: 'checklist', ambiente: 'Baños' });
+    expect(next.map((route) => route.ambiente ?? route.screen)).toEqual(['home', 'lista', 'Baños']);
+    expect(history.entries).toHaveLength(3);
+    history.back();
+    expect(appStackFromHistoryState(history.state, ['Cocina', 'Baños']).at(-1).screen).toBe('lista');
   });
 });

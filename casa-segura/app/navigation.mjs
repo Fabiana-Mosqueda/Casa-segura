@@ -59,6 +59,15 @@ export function pushAppRoute(history, stack, route) {
   return next;
 }
 
+export function replaceAppRoute(history, stack, route) {
+  const safeRoute = cleanRoute(route, route.screen === 'checklist' ? [route.ambiente] : []);
+  if (!safeRoute) throw new Error('Ruta de navegación inválida.');
+  const base = stack?.length ? stack : [{ screen: 'home', ambiente: null }];
+  const next = base.length > 1 ? [...base.slice(0, -1), safeRoute] : [...base, safeRoute];
+  history.replaceState(stateFor(next), '', routeUrl(safeRoute));
+  return next;
+}
+
 export function appStackFromHistoryState(state, environments = []) {
   if (state?.app !== APP_STATE_KEY || !Array.isArray(state.stack)) return null;
   const stack = state.stack.map((route) => cleanRoute(route, environments)).filter(Boolean);
