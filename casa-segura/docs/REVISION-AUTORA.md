@@ -118,7 +118,7 @@ Marcá cada punto cuando lo revises. Si algo no te convence, anotalo al lado.
 ### 4.3 Uso en campo (con el caso ficticio, nunca con datos reales)
 
 En el celular, con la app instalada:
-- [ ] Cargá los ocupantes del caso ficticio, incluido uno en silla de ruedas.
+- [ ] Cargá los ocupantes del caso ficticio (`docs/Casa_Segura_Guia_Caso_Ficticio.docx`), incluido uno en silla de ruedas.
 - [ ] Recorré dos o tres ambientes completos y usá «Siguiente ambiente».
 - [ ] Marcá un ítem CCI como «Hay peligro»: tiene que aparecer la alerta.
 - [ ] Usá «Este ambiente no existe en la vivienda» y deshacelo.
