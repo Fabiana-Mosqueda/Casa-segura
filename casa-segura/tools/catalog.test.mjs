@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCatalog, readCatalogFiles, validateCatalogFiles, validateSchema } from './catalog-lib.mjs';
 
-describe('catálogo Casa Segura v1.0.0', () => {
+describe('catálogo Casa Segura v1.1.0', () => {
   it('genera los conteos congelados y IDs desde el índice BMPD', async () => {
     const catalog = await buildCatalog();
     expect(catalog.items).toHaveLength(671);
@@ -10,17 +10,18 @@ describe('catálogo Casa Segura v1.0.0', () => {
     expect(catalog.items.filter((item) => item.tipo === 'HALLAZGO')).toHaveLength(562);
     expect(new Set(catalog.items.map((item) => item.id)).size).toBe(671);
     expect(catalog.items.find((item) => item.id === '005-001')?.ambiente).toBe('Baños');
-    expect(catalog.metadata).toEqual({ catalogVersion: '1.0.0', bcics: 'v1 congelada', mv: 'v1.1' });
+    expect(catalog.metadata).toEqual({ catalogVersion: '1.1.0', bcics: 'v1 congelada', mv: 'v1.2' });
     await expect(validateSchema(catalog)).resolves.toBe(true);
   });
 
   it('expresa N/D como null con motivo y conserva los valores numéricos MV', async () => {
     const catalog = await buildCatalog();
     const unavailable = catalog.factoresMV.filter((factor) => factor.valor === null);
-    expect(unavailable).toHaveLength(2);
+    expect(unavailable).toHaveLength(3);
     expect(unavailable.map((factor) => factor.factor)).toEqual([
       'Cirugía cardíaca reciente <6 meses',
-      'Antihipertensivos (uso regular, sin OH documentada)'
+      'Antihipertensivos (uso regular, sin OH documentada)',
+      'Usuario de silla de ruedas (no deambula)'
     ]);
     expect(unavailable.every((factor) => factor.motivo && !String(factor.valor).includes('N/D'))).toBe(true);
     expect(catalog.factoresMV.filter((factor) => typeof factor.valor === 'number')).toHaveLength(31);
@@ -41,7 +42,7 @@ describe('catálogo Casa Segura v1.0.0', () => {
     expect(actual.items).toHaveLength(671);
     expect(validation).toEqual({
       items: 671,
-      factoresMV: 33,
+      factoresMV: 34,
       tipos: { RESERVADO: 87, ABIERTO: 22, HALLAZGO: 562 }
     });
   });

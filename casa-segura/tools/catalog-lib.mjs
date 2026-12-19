@@ -8,7 +8,7 @@ import { loadExcelJSWorkbook } from './exceljs-loader.mjs';
 const require = createRequire(import.meta.url);
 const Ajv = require('ajv');
 export const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const EXPECTED_COUNTS = Object.freeze({ total: 671, RESERVADO: 87, ABIERTO: 22, HALLAZGO: 562, mv: 33 });
+export const EXPECTED_COUNTS = Object.freeze({ total: 671, RESERVADO: 87, ABIERTO: 22, HALLAZGO: 562, mv: 34 });
 export const BC_FIELDS = Object.freeze([
   'Ambiente', 'Código', 'Peligro (BMPD)', 'PB (1-5)', 'Fundamento del PB', 'CCI',
   'Riesgo Dominante Primario', 'Riesgo Dominante Secundario', 'Consecuencia esperada',
@@ -195,7 +195,7 @@ export async function buildCatalog(root = PROJECT_ROOT) {
   assertRowsEqual('BC-ICS Excel vs data/bc_ics.csv', excelItems, csvItems, BC_FIELDS, recordKey);
   assertRowsEqual('MV Excel vs data/mv.json', excelFactors, jsonFactors, MV_DATA_FIELDS, (row) => row.riesgo + '::' + row['Factor de vulnerabilidad']);
   if (excelItems.length !== EXPECTED_COUNTS.total) throw new Error('Se esperaban 671 ítems en el Excel; se encontraron ' + excelItems.length + '.');
-  if (excelFactors.length !== EXPECTED_COUNTS.mv) throw new Error('Se esperaban 33 factores MV; se encontraron ' + excelFactors.length + '.');
+  if (excelFactors.length !== EXPECTED_COUNTS.mv) throw new Error('Se esperaban ' + EXPECTED_COUNTS.mv + ' factores MV; se encontraron ' + excelFactors.length + '.');
 
   const items = excelItems.map((row) => {
     const environmentId = environmentMap.get(row.Ambiente);
@@ -236,7 +236,7 @@ export async function buildCatalog(root = PROJECT_ROOT) {
     };
   });
   return {
-    metadata: { catalogVersion: '1.0.0', bcics: 'v1 congelada', mv: 'v1.1' },
+    metadata: { catalogVersion: '1.1.0', bcics: 'v1 congelada', mv: 'v1.2' },
     items,
     factoresMV,
     decisionesPendientes: [{

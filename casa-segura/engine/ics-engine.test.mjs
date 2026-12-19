@@ -109,3 +109,22 @@ describe('motor ICS puro', () => {
     expect(result.vivienda.puedeCerrar).toBe(false);
   });
 });
+
+describe('factor sin valor: usuario de silla de ruedas (MV v1.2)', () => {
+  const realCatalog = {
+    metadata: JSON.parse(readFileSync(new URL('../catalog/metadata.json', import.meta.url), 'utf8')),
+    items: JSON.parse(readFileSync(new URL('../catalog/items.json', import.meta.url), 'utf8')).filter((item) => item.tipo === 'HALLAZGO'),
+    factoresMV: JSON.parse(readFileSync(new URL('../catalog/factores-mv.json', import.meta.url), 'utf8'))
+  };
+  const fall = realCatalog.items.find((item) => item.riesgoPrimario === 'Caída' && item.cci === 'No');
+  const run = (occupant) => calculateICS({ catalog: realCatalog, responses: { [fall.id]: 'No' }, occupants: [occupant] });
+  it('sola aplica MV 1.0 y deja una advertencia MV_ND', () => {
+    const result = run({ id: 'p', age: 50, factors: ['Usuario de silla de ruedas (no deambula)'] });
+    expect(result.porAmbiente[fall.ambiente].aportes[0].mv).toBe(1);
+    expect(result.advertencias).toEqual([expect.objectContaining({ tipo: 'MV_ND', factor: 'Usuario de silla de ruedas (no deambula)' })]);
+  });
+  it('documenta la regla vigente: con otro factor de caída cuenta para la combinación (techo 2.0)', () => {
+    const result = run({ id: 'p', age: 78, factors: ['Usuario de silla de ruedas (no deambula)'] });
+    expect(result.porAmbiente[fall.ambiente].aportes[0].mv).toBe(2);
+  });
+});

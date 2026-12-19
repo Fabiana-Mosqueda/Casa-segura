@@ -151,6 +151,16 @@
  },
  {
   "riesgo": "CAÍDA",
+  "Factor de vulnerabilidad": "Usuario de silla de ruedas (no deambula)",
+  "MV sugerido": "N/D — evaluar individualmente",
+  "Fundamento (criterio metodológico Casa Segura)": "Riesgo de caída concentrado en traslados (cama, silla, inodoro, ducha), equilibrio en sedestación y factores de la silla y del entorno; mecanismo distinto de la caída al caminar.",
+  "Referencia / Evidencia científica": "Rice et al. 2015, revisión sistemática, Disabil Rehabil (PMID 25354146): en adultos no ambulatorios los factores más citados son características de la silla, traslados, equilibrio sentado y entorno, con pocas herramientas validadas. En lesión medular se cita ~69% con ≥1 caída en 6–12 meses (PMC9214309; muestras chicas, heterogéneas y autorreporte; cifra no verificada en la revisión original).",
+  "Alcance de la evidencia": "Evidencia insuficiente / requiere revisión",
+  "Auditoría": "🆕 NUEVO FACTOR",
+  "Nota de auditoría / acción": "FACTOR NUEVO (MV v1.2). Se separa de los trastornos de la marcha porque el mecanismo es distinto (traslados, no marcha). La evidencia confirma que el riesgo existe, pero no permite fijar una magnitud coherente con la escala de Casa Segura: asignar un número sería inventar precisión. Sin multiplicador por defecto: evaluar individualmente, igual que «Cirugía cardíaca reciente». Incorporado en la auditoría técnica de dic-2026; pendiente de validación de la autora."
+ },
+ {
+  "riesgo": "CAÍDA",
   "Factor de vulnerabilidad": "Combinación de 2 o más factores anteriores",
   "MV sugerido": 2,
   "Fundamento (criterio metodológico Casa Segura)": "Techo de la escala — riesgo acumulativo, ajustar con criterio clínico si corresponde.",
