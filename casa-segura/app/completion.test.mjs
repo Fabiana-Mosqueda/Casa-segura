@@ -53,6 +53,11 @@ describe('presentación de completitud por ambiente', () => {
     expect(view).toMatchObject({ evaluadas: 2, aplicables: ingreso.length - 1, noAplicables: 1, noObservadas: 1, pendientes: ingreso.length - 4, completionStatus: 'REQUIERE_VERIFICACION' });
   });
 
+  it('un ambiente sin ninguna respuesta queda «Sin empezar», no «Incompleto»', () => {
+    const { view } = inspect(() => null);
+    expect(view).toMatchObject({ evaluadas: 0, pendientes: ingreso.length, completionStatus: 'SIN_EMPEZAR', completionLabel: 'Sin empezar', riskStatus: 'SIN_EMPEZAR' });
+  });
+
   it('excluye N/C del total aplicable pero mantiene las preguntas vacías como pendientes', () => {
     const { result, view } = inspect((index) => index === 0 ? 'N/C' : null);
     expect(result.pendientes).toBe(ingreso.length - 1);
