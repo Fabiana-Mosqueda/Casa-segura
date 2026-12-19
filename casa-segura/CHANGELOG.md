@@ -1,6 +1,9 @@
 # Changelog
 ## v2.7 (en preparación) — Fase 1 de la auditoría técnica
-Sin cambios en BC-ICS v1, PB, MV, CCI ni en el motor de cálculo.
+Sin cambios en BC-ICS v1, PB, CCI ni en el motor de cálculo. **MV pasa a v1.2** (catálogo 1.1.0) por un único factor nuevo, sin valor numérico:
+
+- **MV v1.2 — nuevo factor de CAÍDA «Usuario de silla de ruedas (no deambula)» = N/D (evidencia insuficiente).** Se trata igual que «Cirugía cardíaca reciente»: el riesgo existe, pero ocurre en los traslados y no al caminar, y la evidencia (Rice et al. 2015, PMID 25354146) no permite fijar una magnitud. Se agregó en la hoja «MV - Multiplicadores» (fila 23) y se corrieron las referencias de «ICS - Motor»; recalculado en LibreOffice, el libro da resultados idénticos a la versión anterior. En la app: casilla nueva en Ocupantes y aviso «Evaluar individualmente» en el Resumen. *Pendiente de validación de la autora.*
+  - *Para decidir:* la regla «Combinación de 2 o más factores» del motor también cuenta los factores sin valor. Por eso una persona de 75+ en silla de ruedas llega al techo 2.0, mientras que sin la silla queda en 1.6.
 
 > **Límite de autoría.** Todo lo anterior a esta versión es trabajo de la autora: termina en el commit `c154ac9`, que queda fijado en la rama `autora/v2.6` (no se le agregan commits). Desde acá los cambios vienen de la auditoría técnica, en la rama `claude/fase-1-criticos`, y no tocan `main` hasta que la autora los apruebe.
 > Para volver a la versión de la autora: `git checkout autora/v2.6` (o abrir esa rama en GitHub). Para descartar un arreglo puntual: `git revert <commit>` (cada commit de la rama cubre un tema).

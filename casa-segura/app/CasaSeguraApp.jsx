@@ -69,13 +69,16 @@ const CONDITION_BINDINGS = [
   { key: 'deterioroCognitivo', label: 'Deterioro cognitivo / demencia', factors: ['Deterioro cognitivo', 'Deterioro cognitivo / demencia'] },
   { key: 'epilepsia', label: 'Epilepsia no controlada', factors: ['Epilepsia no controlada'] },
   { key: 'movilidadReducida', label: 'Movilidad reducida', factors: ['Adulto mayor con movilidad reducida'] },
+  { key: 'sillaRuedas', label: 'Usuario de silla de ruedas (no camina)', factors: ['Usuario de silla de ruedas (no deambula)'] },
   { key: 'ndPica', label: 'Cond. del neurodesarrollo con pica', factors: ['Persona con condición del neurodesarrollo (ND) con conducta de pica'] },
   { key: 'embarazoPrimSegundo', label: 'Embarazada — 1er o 2do trimestre', factors: ['Embarazo (cualquier trimestre) — exposición a CO/gas'] },
   { key: 'embarazoTercero', label: 'Embarazada — 3er trimestre', factors: ['Embarazo (3er trimestre)', 'Embarazo (cualquier trimestre) — exposición a CO/gas'] },
 ];
+const FACTORS_WITHOUT_VALUE = new Set(CATALOG.factoresMV.filter((entry) => entry.valor === null).map((entry) => entry.factor));
 const CONDICIONES = CONDITION_BINDINGS.map(({ key, label, factors }) => ({
   key,
   label,
+  sinValor: factors.every((factorName) => FACTORS_WITHOUT_VALUE.has(factorName)),
   factors: factors.map((factorName) => {
     const factor = CATALOG.factoresMV.find((entry) => entry.factor === factorName);
     if (!factor) throw new Error('Factor MV ausente del catálogo: ' + factorName);
@@ -262,7 +265,7 @@ function FormPersona({ persona, onSave, onCancel, onDelete }) {
             borderRadius: 10, cursor: 'pointer', fontFamily: FONT_UI, fontSize: 14, color: INK,
           }}>
             <input type="checkbox" checked={!!p.cond[c.key]} onChange={() => toggle(c.key)} style={{ width: 18, height: 18 }} />
-            {c.label}
+            <span>{c.label}{c.sinValor && <span style={{ display: 'block', fontSize: 12, color: MUTE, marginTop: 2 }}>Sin multiplicador (evidencia insuficiente): se registra y se avisa en el resumen.</span>}</span>
           </label>
         ))}
       </div>
@@ -654,6 +657,14 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
           {globalStatus.completionStatus !== 'COMPLETO' && globalStatus.completionStatus !== 'SIN_ITEMS_APLICABLES' && <div style={{ marginTop: 8, fontFamily: FONT_UI, fontSize: 13, fontWeight: 700 }}>Evaluación: {globalStatus.completionLabel}</div>}
           {globalCCI && <div style={{ fontFamily: FONT_UI, fontSize: 13, marginTop: 6, opacity: 0.95 }}>Hay al menos un hallazgo con Condición Crítica Inmediata — reportalo de inmediato, no esperes al informe.</div>}
         </div>
+        {inspection.advertencias.length > 0 && (
+          <div role="note" style={{ background: AMBER_BG, border: `1px solid ${AMBER}`, borderRadius: 12, padding: 14, marginBottom: 16, fontFamily: FONT_UI, fontSize: 14, color: INK, lineHeight: 1.45 }}>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>Evaluar individualmente</div>
+            {[...new Map(inspection.advertencias.map((w) => [w.ocupanteId + '|' + w.factor, w])).values()].map((w) => (
+              <div key={w.ocupanteId + w.factor} style={{ marginTop: 4 }}>• <strong>{w.ocupante}</strong>: «{w.factor}» no tiene multiplicador propio (evidencia insuficiente), así que el índice no mide ese riesgo con precisión: revisalo en persona{w.riesgo === 'CAÍDA' ? ' (en silla de ruedas, sobre todo los traslados: cama, inodoro, ducha)' : ''}.</div>
+            ))}
+          </div>
+        )}
 
         {rows.map((r) => (
           <div key={r.a} onClick={() => onOpenAmbiente(r.a)} style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer' }}>
