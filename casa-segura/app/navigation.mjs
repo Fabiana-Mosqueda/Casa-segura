@@ -1,5 +1,5 @@
 const APP_STATE_KEY = 'casa-segura';
-const VALID_SCREENS = new Set(['home', 'ficha', 'lista', 'checklist', 'resumen']);
+const VALID_SCREENS = new Set(['home', 'ficha', 'lista', 'checklist', 'resumen', 'informe']);
 
 function cleanRoute(route, environments) {
   if (!route || !VALID_SCREENS.has(route.screen)) return null;

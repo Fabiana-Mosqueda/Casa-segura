@@ -67,7 +67,9 @@ async function bundle(pwa) {
 // Los SOLID_* (fondos con texto blanco) no cambian en modo oscuro.
 const LIGHT = '--navy:#16324F;--navy-dark:#0E2238;--paper:#F5F3EE;--card:#fff;--ink:#20303F;--mute:#55636F;--line:#E2E0D8;--green:#246A39;--green-bg:#E7F3EA;--amber:#8A5208;--amber-bg:#FBEEDD;--red:#A3342A;--red-bg:#F7E7E4;--red-dark:#7A1F17;--mutebg:#EEECE4;--notebg:#EFEAE0;--bar0:#D8D5C9;--accent:#16324F;--solid-green:#246A39;--solid-amber:#8A5208;--solid-red:#A3342A;--solid-mute:#55636F;color-scheme:light';
 const DARK = '--paper:#12171C;--card:#1C2329;--ink:#E8EBEE;--mute:#A9B5C0;--line:#2D353D;--green:#6CC488;--green-bg:#1B3324;--amber:#E9A95A;--amber-bg:#3A2A14;--red:#EC8A7F;--red-bg:#3B1E1A;--red-dark:#F0A399;--mutebg:#2A323A;--notebg:#232A31;--bar0:#3A444D;--accent:#9FC3E6;color-scheme:dark';
-const css = `:root{${LIGHT}}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}:root[data-theme="dark"]{${DARK}}`
+// Oscuro por defecto; el botón de tema pone data-theme="light" (queda guardado en el dispositivo).
+// Al imprimir o guardar el PDF siempre se usa la paleta clara.
+const css = `:root{${LIGHT}}:root:not([data-theme="light"]){${DARK}}@media print{html:root:not([data-theme]),html:root[data-theme]{${LIGHT}}}`
   + 'html,body{margin:0;background:var(--paper);color:var(--ink);-webkit-text-size-adjust:100%}'
   + '*{box-sizing:border-box}button{font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}input,textarea,select{font:inherit;color:var(--ink)}'
   + ':focus-visible{outline:3px solid #3B82C4;outline-offset:2px}'
@@ -75,9 +77,10 @@ const css = `:root{${LIGHT}}@media(prefers-color-scheme:dark){:root:not([data-th
   + '.cs-shell{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh}'
   + '.cs-with-nav{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}'
   + '@media(min-width:560px){body{background:var(--mutebg)}.cs-shell{border-left:1px solid var(--line);border-right:1px solid var(--line);overflow:clip}}'
+  + '@media print{@page{size:A4;margin:14mm}html,body{background:#fff!important}.cs-noprint{display:none!important}.cs-shell{max-width:none!important;border:0!important;overflow:visible!important;padding:0!important;background:#fff!important}.cs-report{margin:0!important;padding:0!important;border:0!important;border-radius:0!important}.cs-avoid-break{break-inside:avoid;page-break-inside:avoid}h2{break-after:avoid;page-break-after:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
   + '@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}';
 
-const HEAD_COMMON = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="${THEME}"><meta name="color-scheme" content="light dark"><title>${TITLE}</title>`;
+const HEAD_COMMON = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="${THEME}"><meta name="color-scheme" content="dark light"><title>${TITLE}</title>`;
 
 /* ---------- 1. HTML autocontenido ---------- */
 const singleJs = await bundle(false);

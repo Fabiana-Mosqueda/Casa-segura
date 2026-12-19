@@ -26,9 +26,9 @@ const AMBIENTES = [...new Set(DATA.map((item) => item.a))];
 const COPYRIGHT = '© 2026 Fabiana Mosqueda — Todos los derechos reservados · Ley 11.723';
 const NOTICE_KEY = 'cs-aviso-aceptado';
 const NOTICE_VERSION = 1;
-const STATUS_TONES = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
-const STATUS_LABELS = { SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
-const COMPLETION_TONES = { SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', INCOMPLETO: 'amber', REQUIERE_REVISION: 'amber', COMPLETO: 'green' };
+const STATUS_TONES = { SIN_EMPEZAR: 'mute', SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
+const STATUS_LABELS = { SIN_EMPEZAR: 'Sin empezar', SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
+const COMPLETION_TONES = { SIN_EMPEZAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', INCOMPLETO: 'amber', REQUIERE_REVISION: 'amber', COMPLETO: 'green' };
 
 /* ============================================================
    CASA SEGURA® — Inspector de Campo (prototipo)
@@ -195,21 +195,41 @@ function TopBar({ title, onBack, subtitle, progress }) {
   );
 }
 
+/* Íconos propios (SVG): se ven iguales en todos los celulares, a diferencia de los emojis. */
+const ICON_PATHS = {
+  home: 'M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5.5h4V20',
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6',
+  list: 'M9 4h6v3H9zM7 5.5H5.5V21h13V5.5H17M8.5 11.5l1.5 1.5 3-3M8.5 17l1.5 1.5 3-3M15 12h1.5M15 17.5h1.5',
+  chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+  report: 'M14 3H6.5v18h11V6.5L14 3Zm0 0v3.5h3.5M9 12h6M9 15.5h6M9 8.5h2',
+  sun: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z',
+  play: 'M8 5.5v13l10-6.5-10-6.5Z',
+  print: 'M7 9V3.5h10V9M7 17.5H4.5V10h15v7.5H17M7 14h10v6.5H7z',
+};
+function Icon({ name, size = 24, strokeWidth = 1.8 }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', flexShrink: 0 }}>
+      <path d={ICON_PATHS[name]} />
+    </svg>
+  );
+}
+
 const TABS = [
-  { screen: 'home', label: 'Inicio', icon: '🏠' },
-  { screen: 'ficha', label: 'Ocupantes', icon: '👪' },
-  { screen: 'lista', label: 'Ambientes', icon: '📋' },
-  { screen: 'resumen', label: 'Resumen', icon: '📊' },
+  { screen: 'home', label: 'Inicio', icon: 'home' },
+  { screen: 'ficha', label: 'Ocupantes', icon: 'people' },
+  { screen: 'lista', label: 'Ambientes', icon: 'list' },
+  { screen: 'resumen', label: 'Resumen', icon: 'chart' },
 ];
 function BottomNav({ current, onSelect }) {
   return (
-    <nav aria-label="Secciones" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 20, maxWidth: 480, margin: '0 auto', background: CARD, borderTop: `1px solid ${LINE}`, paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+    <nav className="cs-noprint" aria-label="Secciones" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 20, maxWidth: 480, margin: '0 auto', background: CARD, borderTop: `1px solid ${LINE}`, paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
       <div style={{ display: 'flex', maxWidth: 480, margin: '0 auto' }}>
         {TABS.map((tab) => {
           const active = tab.screen === current;
           return (
             <button key={tab.screen} onClick={() => onSelect(tab.screen)} aria-current={active ? 'page' : undefined} style={{ flex: 1, minHeight: 60, border: 'none', background: 'transparent', color: active ? ACCENT : MUTE, fontFamily: FONT_UI, fontSize: 12, fontWeight: active ? 700 : 500, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, borderTop: active ? `3px solid ${ACCENT}` : '3px solid transparent' }}>
-              <span aria-hidden="true" style={{ fontSize: 20 }}>{tab.icon}</span>{tab.label}
+              <Icon name={tab.icon} size={24} strokeWidth={active ? 2.2 : 1.8} />{tab.label}
             </button>
           );
         })}
@@ -217,6 +237,19 @@ function BottomNav({ current, onSelect }) {
     </nav>
   );
 }
+
+/* ---------- Tema: oscuro por defecto; «claro» queda guardado en el dispositivo ---------- */
+const THEME_KEY = 'cs-tema';
+function readTheme() {
+  try { return window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+}
+function applyTheme(theme) {
+  if (typeof document === 'undefined') return;
+  if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  else document.documentElement.removeAttribute('data-theme');
+}
+// Se aplica antes de dibujar la primera pantalla, para que no parpadee.
+if (typeof window !== 'undefined') applyTheme(readTheme());
 
 /* ---------- PWA: service worker y aviso de versión nueva ---------- */
 // __PWA__ lo define el build: true solo en la versión instalable (dist/). En el HTML suelto
@@ -249,7 +282,7 @@ function usePwaUpdate() {
 
 function UpdateBanner({ onUpdate, onDismiss }) {
   return (
-    <div role="status" style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(68px + env(safe-area-inset-bottom, 0px))', zIndex: 30, padding: '0 12px', pointerEvents: 'none' }}>
+    <div className="cs-noprint" role="status" style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(68px + env(safe-area-inset-bottom, 0px))', zIndex: 30, padding: '0 12px', pointerEvents: 'none' }}>
       <div style={{ maxWidth: 456, margin: '0 auto', background: NAVY_DARK, color: '#fff', borderRadius: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.25)', pointerEvents: 'auto', fontFamily: FONT_UI }}>
         <div style={{ flex: 1, fontSize: 14, lineHeight: 1.4 }}>Hay una versión nueva de la app. Tus datos quedan guardados.</div>
         <button onClick={onDismiss} style={{ background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', borderRadius: 10, minHeight: 44, padding: '0 12px', cursor: 'pointer' }}>Después</button>
@@ -268,8 +301,8 @@ function BigButton({ children, onClick, sub, icon }) {
     }}>
       <div style={{
         width: 44, height: 44, borderRadius: 10, background: PAPER, display: 'flex',
-        alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0,
-      }}>{icon}</div>
+        alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0, color: ACCENT,
+      }}>{ICON_PATHS[icon] ? <Icon name={icon} /> : icon}</div>
       <div style={{ flex: 1 }}>
         <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 16, color: INK }}>{children}</div>
         {sub && <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, marginTop: 2 }}>{sub}</div>}
@@ -289,37 +322,75 @@ function CalcError({ message, onFix }) {
 }
 
 /* ================= Home ================= */
-function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos, onExport, storagePersisted }) {
-  const totalAmb = AMBIENTES.length;
-  const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
+const CODES_BY_AMBIENTE = new Map(AMBIENTES.map((a) => [a, DATA.filter((d) => d.a === a).map((d) => d.c)]));
+/** Avance de cada ambiente sin pasar por el motor (solo cuenta respuestas). */
+function environmentProgress(respuestas, ambiente) {
+  const codes = CODES_BY_AMBIENTE.get(ambiente) || [];
+  const values = respuestas[ambiente] || {};
+  const answered = codes.filter((code) => values[code] !== undefined).length;
+  return { total: codes.length, answered, missing: allNotApplicable(values, codes) };
+}
+function ThemeToggle({ theme, onToggle, style }) {
+  const dark = theme === 'dark';
+  return (
+    <button onClick={onToggle} aria-label={dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'} style={{
+      width: 44, height: 44, borderRadius: 12, border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.08)',
+      color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', ...style,
+    }}><Icon name={dark ? 'sun' : 'moon'} size={20} /></button>
+  );
+}
+function Home({ ocupantes, respuestas, onGo, onContinue, visita, onVisitChange, errorDatos, onExport, storagePersisted, theme, onToggleTheme }) {
+  const progress = AMBIENTES.map((a) => ({ a, ...environmentProgress(respuestas, a) }));
+  const enVivienda = progress.filter((p) => !p.missing);
+  const completos = enVivienda.filter((p) => p.answered === p.total).length;
+  const siguiente = enVivienda.find((p) => p.answered > 0 && p.answered < p.total) || enVivienda.find((p) => p.answered < p.total);
+  const visitaResumen = [visita?.referencia, visita?.clima && `Clima: ${visita.clima}`, visita?.luz && `Luz: ${visita.luz}`, visita?.nota && 'con nota'].filter(Boolean).join(' · ');
+  let primary;
+  if (!ocupantes.length) primary = { label: 'Empezar: cargar ocupantes', sub: 'El índice depende de quién vive en la casa', go: () => onGo('ficha') };
+  else if (siguiente) primary = { label: `${siguiente.answered ? 'Continuar' : 'Inspeccionar'}: ${siguiente.a}`, sub: siguiente.answered ? `${siguiente.answered} de ${siguiente.total} ítems respondidos` : 'Siguiente ambiente sin empezar', go: () => onContinue(siguiente.a) };
+  else primary = { label: 'Ver el informe final', sub: 'Todos los ambientes están respondidos', go: () => onGo('informe') };
   return (
     <div style={{ padding: 16, paddingTop: 'calc(16px + env(safe-area-inset-top, 0px))' }}>
-      <div style={{ background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: '#fff', marginBottom: 20 }}>
-        <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: '#9FB6CC', textTransform: 'uppercase' }}>Prototipo de campo</div>
-        <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 }}>Inspección en curso</div>
-        <div style={{ display: 'flex', gap: 18, marginTop: 14 }}>
-          <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{ocupantes.length}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ocupantes cargados</div></div>
-          <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{iniciados}/{totalAmb}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ambientes iniciados</div></div>
+      <div style={{ background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: '#fff', marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <div>
+            <div style={{ fontFamily: FONT_MONO, fontSize: 12, letterSpacing: 1.5, color: '#B9CBDC', textTransform: 'uppercase' }}>Casa Segura®</div>
+            <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, margin: '4px 0 0' }}>Inspección en curso</h1>
+          </div>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
+        <div style={{ display: 'flex', gap: 22, marginTop: 14 }}>
+          <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{ocupantes.length}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ocupantes</div></div>
+          <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{completos}/{enVivienda.length}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ambientes completos</div></div>
+        </div>
+        <button onClick={primary.go} style={{ width: '100%', marginTop: 16, minHeight: 56, borderRadius: 12, border: 'none', background: '#fff', color: '#0E2238', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', textAlign: 'left' }}>
+          <Icon name="play" size={22} />
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'block', fontFamily: FONT_UI, fontWeight: 700, fontSize: 16 }}>{primary.label}</span>
+            <span style={{ display: 'block', fontFamily: FONT_UI, fontSize: 13, color: '#3C4B58', marginTop: 2 }}>{primary.sub}</span>
+          </span>
+        </button>
       </div>
       {errorDatos && <div role="alert" style={{ padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 }}>{errorDatos}</div>}
-      <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 }}>
-        <div style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 }}>Datos de la visita (opcionales)</div>
+      <BigButton icon="people" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
+      <BigButton icon="list" sub="Elegí los ambientes y respondé el checklist" onClick={() => onGo('lista')}>Ambientes</BigButton>
+      <BigButton icon="chart" sub="ICS por ambiente, calculado al instante" onClick={() => onGo('resumen')}>Resumen de la vivienda</BigButton>
+      <BigButton icon="report" sub="Para entregar: guardalo como PDF o imprimilo" onClick={() => onGo('informe')}>Informe en PDF</BigButton>
+      <details style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: '4px 14px', marginBottom: 12 }}>
+        <summary style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, padding: '12px 0', cursor: 'pointer' }}>Datos de la visita <span style={{ fontWeight: 400, color: MUTE, fontSize: 13 }}>· {visitaResumen || 'opcionales'}</span></summary>
         <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 }}>Inicio automático: {visita?.startedAt ? new Date(visita.startedAt).toLocaleString('es-AR') : 'pendiente'}</div>
+        <label style={lbl}>Referencia del caso (sin datos personales)</label><input value={visita?.referencia || ''} onChange={(event) => onVisitChange({ ...visita, referencia: event.target.value })} placeholder="Ej.: Caso 012 — Barrio Norte" style={inp} />
         <label style={lbl}>Clima</label><select value={visita?.clima || ''} onChange={(event) => onVisitChange({ ...visita, clima: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="seco">Seco</option><option value="lluvia">Lluvia</option></select>
         <label style={lbl}>Luz observada</label><select value={visita?.luz || ''} onChange={(event) => onVisitChange({ ...visita, luz: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="día">Día</option><option value="noche">Noche</option><option value="ambas">Ambas (día y noche)</option></select>
         <label style={lbl}>Nota libre</label><textarea value={visita?.nota || ''} onChange={(event) => onVisitChange({ ...visita, nota: event.target.value })} rows={2} placeholder="Observaciones de la visita" style={{ ...inp, resize: 'vertical' }} />
-        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 9 }}>Se guarda con la inspección como dato contextual; no modifica el cálculo del ICS.</div>
-      </div>
-      <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
-      <BigButton icon="📋" sub="Elegí un ambiente y respondé el checklist" onClick={() => onGo('lista')}>Inspeccionar ambiente</BigButton>
-      <BigButton icon="📊" sub="ICS real por ambiente, calculado al toque" onClick={() => onGo('resumen')}>Ver resumen de la vivienda</BigButton>
+        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, margin: '9px 0 12px' }}>Se guarda con la inspección como dato contextual; no modifica el cálculo del ICS.</div>
+      </details>
       <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 12 }}>
         <div style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK }}>Copia de seguridad</div>
         <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, marginTop: 4, lineHeight: 1.45 }}>Los datos se guardan solo en este dispositivo{storagePersisted === false ? ' y el navegador podría borrarlos si falta espacio' : ''}. Descargá una copia al terminar cada visita. El archivo incluye datos de salud y fotos: guardalo en un lugar protegido.</div>
         <button onClick={onExport} style={{ ...btnGhost, width: '100%', marginTop: 10 }}>Descargar copia del caso</button>
       </div>
-      <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>Prototipo interactivo — simplificación deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas rápido para validar la lógica en campo.</div>
+      <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>Prototipo de campo — simplificación deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas rápido para validar la lógica en campo.</div>
     </div>
   );
 }
@@ -439,41 +510,102 @@ function statusFor(ambiente, inspection) {
     completionTone: COMPLETION_TONES[metrics.completionStatus],
   };
 }
-function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack, onFixOccupants }) {
+/** Guarda en el dispositivo un cambio masivo de respuestas sin pisar notas ni detalles. */
+async function saveBulkAnswers(ambiente, codes, respuesta, catalogVersion) {
+  const store = getInspectionStore();
+  const registradaEn = respuesta ? new Date().toISOString() : null;
+  for (const codigo of codes) {
+    const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
+    const record = await store.getItemRecord(DEFAULT_INSTANCE_ID, idItem);
+    await store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta, respuestaRegistradaEn: registradaEn, nota: record?.nota || '', detalles: record?.detalles || {}, catalogVersion: record?.catalogVersion || catalogVersion });
+  }
+}
+function EnvironmentRow({ a, s, onOpen }) {
+  const barColor = { mute: '#D8D5C9', green: GREEN, amber: AMBER, red: RED }[s.tone];
+  return (
+    <button onClick={() => onOpen(a)} style={{
+      width: '100%', textAlign: 'left', display: 'flex', alignItems: 'stretch', gap: 0,
+      background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, marginBottom: 10,
+      overflow: 'hidden', cursor: 'pointer', padding: 0,
+    }}>
+      <div style={{ width: 6, background: barColor, flexShrink: 0 }} />
+      <div style={{ flex: 1, padding: '12px 14px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK }}>{a}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
+            {s.riskStatus !== s.completionStatus && <Chip tone={s.tone}>{s.label}</Chip>}
+            <Chip tone={s.completionTone}>{s.completionLabel}</Chip>
+          </div>
+        </div>
+        {s.completionStatus === 'SIN_EMPEZAR' ? (
+          <div style={{ marginTop: 6, fontFamily: FONT_UI, fontSize: 13, color: MUTE }}>{s.pendientes} ítems por revisar</div>
+        ) : (
+          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, rowGap: 3, marginTop: 7, fontFamily: FONT_MONO, fontSize: 12, color: MUTE }}>
+            <span>Evaluadas {s.evaluadas}/{s.aplicables}</span>
+            <span>No aplica {s.noAplicables}</span>
+            <span>No vistos {s.noObservadas}</span>
+            <span>Pendientes {s.pendientes}</span>
+          </div>
+        )}
+      </div>
+    </button>
+  );
+}
+function ListaAmbientes({ respuestas, setRespuestas, ocupantes, onOpen, onBack, onFixOccupants, catalogVersion }) {
   const { inspection, error } = useMemo(() => safeAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
+  const [choosing, setChoosing] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const missing = new Set(AMBIENTES.filter((a) => environmentProgress(respuestas, a).missing));
+  const present = AMBIENTES.filter((a) => !missing.has(a));
+  const toggleEnvironment = (a) => {
+    const codes = CODES_BY_AMBIENTE.get(a);
+    const values = respuestas[a] || {};
+    const result = missing.has(a) ? clearNotApplicable(values) : markMissingEnvironment(values, codes);
+    if (!result.changed.length) return;
+    setRespuestas((prev) => {
+      const next = { ...prev };
+      if (Object.keys(result.values).length) next[a] = result.values; else delete next[a];
+      return next;
+    });
+    saveBulkAnswers(a, result.changed, missing.has(a) ? null : 'N/C', catalogVersion)
+      .then(() => setSaveError(''))
+      .catch((err) => setSaveError(friendlyError(err)));
+  };
   return (
     <div>
-      <TopBar title="Elegí un ambiente" onBack={onBack} />
+      <TopBar title="Ambientes" subtitle={`${present.length} de ${AMBIENTES.length} en esta vivienda`} onBack={onBack} />
       <div style={{ padding: 16 }}>
         {error && <CalcError message={error} onFix={onFixOccupants} />}
-        {!error && AMBIENTES.map((a) => {
-          const s = statusFor(a, inspection);
-          const barColor = { mute: '#D8D5C9', green: GREEN, amber: AMBER, red: RED }[s.tone];
-          return (
-            <button key={a} onClick={() => onOpen(a)} style={{
-              width: '100%', textAlign: 'left', display: 'flex', alignItems: 'stretch', gap: 0,
-              background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, marginBottom: 10,
-              overflow: 'hidden', cursor: 'pointer', padding: 0,
-            }}>
-              <div style={{ width: 6, background: barColor, flexShrink: 0 }} />
-              <div style={{ flex: 1, padding: '12px 14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK }}>{a}</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
-                    {s.riskStatus !== s.completionStatus && <Chip tone={s.tone}>{s.label}</Chip>}
-                    <Chip tone={s.completionTone}>{s.completionLabel}</Chip>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, rowGap: 3, marginTop: 7, fontFamily: FONT_MONO, fontSize: 12, color: MUTE }}>
-                  <span>Evaluadas {s.evaluadas}/{s.aplicables}</span>
-                  <span>No aplica {s.noAplicables}</span>
-                  <span>No vistos {s.noObservadas}</span>
-                  <span>Pendientes {s.pendientes}</span>
-                </div>
-              </div>
-            </button>
-          );
-        })}
+        {saveError && <div role="alert" style={{ padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 }}>{saveError}</div>}
+        <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ flex: 1, fontFamily: FONT_UI, fontSize: 14, color: INK, lineHeight: 1.4 }}>
+              <strong>¿Qué ambientes tiene esta vivienda?</strong>
+              <div style={{ color: MUTE, fontSize: 13 }}>Destildá los que no existen y la lista se acorta.</div>
+            </div>
+            <button onClick={() => setChoosing((v) => !v)} aria-expanded={choosing} style={{ ...btnGhost, flex: 'none', padding: '10px 14px' }}>{choosing ? 'Listo' : 'Elegir'}</button>
+          </div>
+          {choosing && (
+            <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 6 }}>
+              {AMBIENTES.map((a) => {
+                const on = !missing.has(a);
+                return (
+                  <label key={a} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '6px 10px', borderRadius: 10, border: `1px solid ${on ? NAVY : LINE}`, background: on ? PAPER : 'transparent', fontFamily: FONT_UI, fontSize: 14, color: on ? INK : MUTE, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={on} onChange={() => toggleEnvironment(a)} style={{ width: 20, height: 20, accentColor: '#16324F' }} />{a}
+                  </label>
+                );
+              })}
+              <div style={{ gridColumn: '1 / -1', fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.45, marginTop: 4 }}>Destildar marca «No aplica» solo en los ítems sin responder: nunca borra un «Hay peligro» ya cargado. Volver a tildar lo deshace.</div>
+            </div>
+          )}
+        </div>
+        {!error && present.map((a) => <EnvironmentRow key={a} a={a} s={statusFor(a, inspection)} onOpen={onOpen} />)}
+        {!error && missing.size > 0 && (
+          <details style={{ marginTop: 6 }}>
+            <summary style={{ fontFamily: FONT_UI, fontSize: 14, fontWeight: 700, color: MUTE, padding: '10px 0', cursor: 'pointer' }}>No existen en esta vivienda ({missing.size})</summary>
+            {[...missing].map((a) => <EnvironmentRow key={a} a={a} s={statusFor(a, inspection)} onOpen={onOpen} />)}
+          </details>
+        )}
       </div>
     </div>
   );
@@ -624,7 +756,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, onNext
   };
   const pendingCount = codes.filter((codigo) => r[codigo] === undefined).length;
   const answeredCount = codes.length - pendingCount;
-  const nextAmbiente = AMBIENTES[AMBIENTES.indexOf(ambiente) + 1] || null;
+  const nextAmbiente = AMBIENTES.slice(AMBIENTES.indexOf(ambiente) + 1).find((a) => !environmentProgress(respuestas, a).missing) || null;
   const addPhoto = async (event, codigo, idItem) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -739,7 +871,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, onNext
   );
 }
 /* ================= Resumen ================= */
-function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants }) {
+function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants, onReport }) {
   const { inspection, error } = useMemo(() => safeAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
   if (error) return (<div><TopBar title="Resumen de la vivienda" onBack={onBack} /><div style={{ padding: 16 }}><CalcError message={error} onFix={onFixOccupants} /></div></div>);
   const rows = AMBIENTES.map((a) => ({ a, ...statusFor(a, inspection) }));
@@ -777,7 +909,9 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
           </div>
         )}
 
-        {rows.map((r) => (
+        {[...rows.filter((r) => !environmentProgress(respuestas, r.a).missing), null, ...rows.filter((r) => environmentProgress(respuestas, r.a).missing)].map((r) => r === null ? (
+          rows.some((x) => environmentProgress(respuestas, x.a).missing) && <div key="__missing" style={{ fontFamily: FONT_UI, fontSize: 13, fontWeight: 700, color: MUTE, margin: '14px 0 8px' }}>No existen en esta vivienda</div>
+        ) : (
           <button key={r.a} onClick={() => onOpenAmbiente(r.a)} style={{ display: 'block', width: '100%', textAlign: 'left', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer', color: INK }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK }}>{r.a}</div>
@@ -797,6 +931,7 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
           </button>
         ))}
 
+        <button onClick={onReport} style={{ ...btnPrimary, width: '100%', margin: '8px 0 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}><Icon name="report" size={22} />Ver informe para PDF</button>
         <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>
           Umbrales de semáforo (provisionales, a calibrar con el piloto): ICS {DEFAULT_THRESHOLDS.controlMax} = Controlado · ICS ≤ {DEFAULT_THRESHOLDS.moderateMax} = Moderado · ICS &gt; {DEFAULT_THRESHOLDS.moderateMax} = Crítico ·
           cualquier CCI = Crítico automático, sin importar la suma.
@@ -805,6 +940,196 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
     </div>
   );
 }
+/* ================= Informe para PDF ================= */
+const DATA_BY_ID = new Map(DATA.map((item) => [item.id, item]));
+const AUTHOR = 'Fabiana Mosqueda';
+const fmtDate = (value) => value ? new Date(value).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
+const fmtNum = (value) => Number(value).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const reportH2 = { fontFamily: FONT_UI, fontSize: 16, fontWeight: 700, color: INK, margin: '22px 0 8px', paddingBottom: 4, borderBottom: `2px solid ${LINE}` };
+const reportText = { fontFamily: FONT_UI, fontSize: 13.5, color: INK, lineHeight: 1.5 };
+const th = { textAlign: 'left', padding: '6px 6px', borderBottom: `1px solid ${LINE}`, fontSize: 12, color: MUTE, fontWeight: 700 };
+const td = { padding: '6px 6px', borderBottom: `1px solid ${LINE}`, verticalAlign: 'top' };
+
+function BrandMark({ size = 40 }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 512 512" style={{ borderRadius: size * 0.22, flexShrink: 0 }}>
+      <rect width="512" height="512" fill="#16324F" />
+      <path d="M256 118 L392 236 L366 236 L366 384 L146 384 L146 236 L120 236 Z" fill="#F5F3EE" />
+      <path d="M196 300 L240 342 L318 258" fill="none" stroke="#246A39" strokeWidth="30" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Arma los hallazgos «Hay peligro» en orden de prioridad: primero CCI, después por aporte al ICS. */
+function reportFindings(inspection, ambientes) {
+  const findings = [];
+  for (const a of ambientes) {
+    const result = inspection.porAmbiente[a];
+    for (const id of result.itemsCCI) findings.push({ id, ambiente: a, cci: true, item: DATA_BY_ID.get(id) });
+    for (const aporte of result.aportes) findings.push({ id: aporte.itemId, ambiente: a, cci: false, ...aporte, item: DATA_BY_ID.get(aporte.itemId) });
+  }
+  return findings.sort((x, y) => (y.cci - x.cci) || ((y.aporte || 0) - (x.aporte || 0)));
+}
+
+function Informe({ respuestas, ocupantes, visita, catalogVersion, onBack, onFixOccupants }) {
+  const { inspection, error } = useMemo(() => safeAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
+  const [records, setRecords] = useState({});
+  const [photos, setPhotos] = useState({});
+  const [withHealth, setWithHealth] = useState(false);
+  const [withPhotos, setWithPhotos] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    const urls = [];
+    getInspectionStore().exportAll().then((stored) => {
+      if (cancelled) return;
+      setRecords(Object.fromEntries(stored.items.filter((r) => r.idAmbienteInstancia === DEFAULT_INSTANCE_ID).map((r) => [r.idItem, r])));
+      const byItem = {};
+      for (const photo of stored.photos) {
+        if (!photo.blob) continue;
+        const url = URL.createObjectURL(photo.blob); urls.push(url);
+        (byItem[photo.idItem] ||= []).push({ id: photo.id, url });
+      }
+      setPhotos(byItem);
+    }).catch((err) => { if (!cancelled) setLoadError(friendlyError(err)); });
+    return () => { cancelled = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
+  }, []);
+
+  if (error) return (<div><TopBar title="Informe" onBack={onBack} /><div style={{ padding: 16 }}><CalcError message={error} onFix={onFixOccupants} /></div></div>);
+
+  const present = AMBIENTES.filter((a) => !environmentProgress(respuestas, a).missing);
+  const missing = AMBIENTES.filter((a) => environmentProgress(respuestas, a).missing);
+  const rows = present.map((a) => ({ a, ...statusFor(a, inspection) }));
+  const totals = rows.reduce((sum, row) => ({ total: sum.total + row.total, si: sum.si + row.evaluadas - row.noCount, no: sum.no + row.noCount, nc: sum.nc + row.noAplicables, noObservables: sum.noObservables + row.noObservadas, otros: sum.otros + row.otros, pendientes: sum.pendientes + row.pendientes }), { total: 0, si: 0, no: 0, nc: 0, noObservables: 0, otros: 0, pendientes: 0 });
+  const global = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: inspection.vivienda.cciVeto });
+  const globalTone = STATUS_TONES[global.riskStatus] || 'mute';
+  const globalBg = { red: SOLID_RED, amber: SOLID_AMBER, green: SOLID_GREEN, mute: SOLID_MUTE }[globalTone];
+  const findings = reportFindings(inspection, present);
+  const notSeen = present.flatMap((a) => Object.entries(respuestas[a] || {}).filter(([, v]) => v === 'N/O').map(([c]) => ({ a, item: DATA_BY_ID.get(RESPONSE_IDS.get(a + '::' + Number(c))) })));
+  const warnings = [...new Map(inspection.advertencias.map((w) => [w.ocupanteId + '|' + w.factor, w])).values()];
+  const today = new Date();
+
+  const printReport = () => {
+    const previous = document.title;
+    const ref = (visita?.referencia || '').replace(/[\\/:*?"<>|]/g, '').trim();
+    document.title = `Casa Segura - Informe${ref ? ' - ' + ref : ''} - ${today.toISOString().slice(0, 10)}`;
+    const restore = () => { document.title = previous; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
+    window.print();
+    setTimeout(restore, 1500);
+  };
+
+  return (
+    <div>
+      <div className="cs-noprint"><TopBar title="Informe" subtitle="Vista previa" onBack={onBack} /></div>
+      <div className="cs-noprint" style={{ padding: '16px 16px 0' }}>
+        <button onClick={printReport} style={{ ...btnPrimary, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}><Icon name="print" size={22} />Guardar PDF o imprimir</button>
+        <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.45, marginTop: 8 }}>En el cuadro que se abre, elegí <strong>«Guardar como PDF»</strong> como impresora (en iPhone: tocá Compartir → Guardar en Archivos).</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontFamily: FONT_UI, fontSize: 14, color: INK }}><input type="checkbox" checked={withPhotos} onChange={(e) => setWithPhotos(e.target.checked)} style={{ width: 20, height: 20 }} />Incluir fotos</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontFamily: FONT_UI, fontSize: 14, color: INK }}><input type="checkbox" checked={withHealth} onChange={(e) => setWithHealth(e.target.checked)} style={{ width: 20, height: 20 }} />Incluir condiciones de salud</label>
+        </div>
+        {loadError && <div role="alert" style={{ ...reportText, color: RED_DARK, background: RED_BG, padding: 10, borderRadius: 10, marginTop: 8 }}>No se pudieron leer notas y fotos: {loadError}</div>}
+      </div>
+
+      <article className="cs-report" style={{ background: CARD, margin: 16, padding: '20px 18px', borderRadius: 12, border: `1px solid ${LINE}` }}>
+        <header style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 12, borderBottom: `3px solid ${NAVY}` }}>
+          <BrandMark size={48} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontFamily: FONT_UI, fontSize: 20, fontWeight: 800, color: INK, letterSpacing: 0.2 }}>Casa Segura®</div>
+            <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE }}>Inspección técnica domiciliaria de riesgos · Método ICS de {AUTHOR}</div>
+          </div>
+        </header>
+        <h1 style={{ fontFamily: FONT_UI, fontSize: 22, fontWeight: 800, color: INK, margin: '16px 0 4px' }}>Informe de inspección</h1>
+        <div style={{ ...reportText, color: MUTE }}>
+          {visita?.referencia ? <>Caso: <strong style={{ color: INK }}>{visita.referencia}</strong> · </> : null}
+          Visita: {fmtDate(visita?.startedAt)} · Informe: {fmtDate(today)}
+          {visita?.clima ? ` · Clima: ${visita.clima}` : ''}{visita?.luz ? ` · Luz: ${visita.luz}` : ''}
+        </div>
+
+        <section className="cs-avoid-break" style={{ background: globalBg, color: '#fff', borderRadius: 12, padding: '14px 16px', marginTop: 16, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+          <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase', opacity: 0.9 }}>Resultado general</div>
+          <div style={{ fontFamily: FONT_UI, fontSize: 24, fontWeight: 800, marginTop: 2 }}>{STATUS_LABELS[global.riskStatus] || global.riskStatus}</div>
+          <div style={{ fontFamily: FONT_UI, fontSize: 13, marginTop: 6, lineHeight: 1.5 }}>
+            {present.length} ambientes en la vivienda · {totals.no} peligro(s) detectado(s) · {global.evaluadas} de {global.aplicables} ítems evaluados
+            {global.pendientes > 0 ? ` · ${global.pendientes} sin responder` : ''}{global.noObservadas > 0 ? ` · ${global.noObservadas} no se pudieron ver` : ''}
+          </div>
+          {inspection.vivienda.cciVeto && <div style={{ fontFamily: FONT_UI, fontSize: 13.5, fontWeight: 700, marginTop: 8 }}>Hay condiciones críticas inmediatas: requieren acción urgente, sin importar el resto del puntaje.</div>}
+          {global.completionStatus !== 'COMPLETO' && <div style={{ fontFamily: FONT_UI, fontSize: 12.5, marginTop: 6, opacity: 0.95 }}>La inspección no está completa: el resultado puede cambiar al terminarla.</div>}
+        </section>
+
+        <h2 style={reportH2}>Ocupantes</h2>
+        {ocupantes.length === 0 ? <div style={reportText}>No se cargaron ocupantes.</div> : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', ...reportText }}>
+            <thead><tr><th style={th}>Persona</th><th style={th}>Edad</th>{withHealth && <th style={th}>Condiciones consideradas</th>}</tr></thead>
+            <tbody>{ocupantes.map((p, i) => {
+              const conds = CONDICIONES.filter((c) => p.cond && p.cond[c.key]).map((c) => c.label);
+              return <tr key={p.id}><td style={td}>{p.nombre || `Persona ${i + 1}`}</td><td style={td}>{hasAge(p.edad) ? `${p.edad} años` : '—'}{ageGroupLabel(p.edad) ? ` (${ageGroupLabel(p.edad)})` : ''}</td>{withHealth && <td style={td}>{conds.length ? conds.join(', ') : '—'}</td>}</tr>;
+            })}</tbody>
+          </table>
+        )}
+        {!withHealth && ocupantes.length > 0 && <div style={{ ...reportText, fontSize: 12, color: MUTE, marginTop: 6 }}>Las condiciones de salud se usan en el cálculo pero no se muestran en este informe.</div>}
+
+        <h2 style={reportH2}>Resultado por ambiente</h2>
+        <table style={{ width: '100%', borderCollapse: 'collapse', ...reportText }}>
+          <thead><tr><th style={th}>Ambiente</th><th style={th}>Estado</th><th style={{ ...th, textAlign: 'right' }}>Peligros</th><th style={{ ...th, textAlign: 'right' }}>ICS</th></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.a} className="cs-avoid-break">
+              <td style={td}>{r.a}</td>
+              <td style={{ ...td, color: { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[r.tone], fontWeight: 700 }}>{r.anyCCI ? 'Crítico (CCI)' : (STATUS_LABELS[r.riskStatus] || r.label)}</td>
+              <td style={{ ...td, textAlign: 'right' }}>{r.noCount}</td>
+              <td style={{ ...td, textAlign: 'right', fontFamily: FONT_MONO }}>{r.anyCCI ? 'CCI' : r.completionStatus === 'SIN_EMPEZAR' ? '—' : fmtNum(r.ics)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+        {missing.length > 0 && <div style={{ ...reportText, fontSize: 12.5, color: MUTE, marginTop: 6 }}>No existen en la vivienda: {missing.join(', ')}.</div>}
+
+        <h2 style={reportH2}>Peligros detectados, en orden de prioridad</h2>
+        {findings.length === 0 ? <div style={reportText}>No se registraron peligros.</div> : findings.map((f, index) => {
+          const record = records[f.id] || {};
+          const actions = record.accionesCorrectivas || [];
+          const itemPhotos = withPhotos ? (photos[f.id] || []) : [];
+          return (
+            <div key={f.id} className="cs-avoid-break" style={{ borderLeft: `4px solid ${f.cci ? RED : AMBER}`, padding: '8px 0 8px 12px', marginBottom: 10 }}>
+              <div style={{ ...reportText, fontSize: 12, color: MUTE }}>{index + 1}. {f.ambiente}{f.cci ? '' : ` · PB ${f.pb} × MV ${fmtNum(f.mv)} = ${fmtNum(f.aporte)}`}</div>
+              {f.cci && <div style={{ ...reportText, fontWeight: 800, color: RED_DARK, fontSize: 12.5 }}>CONDICIÓN CRÍTICA INMEDIATA</div>}
+              <div style={{ ...reportText, fontWeight: 700 }}>{f.item?.t || f.id}</div>
+              {record.nota && <div style={{ ...reportText, marginTop: 4 }}>Observación: {record.nota}</div>}
+              {actions.map((action) => <div key={action.id} style={{ ...reportText, marginTop: 4, color: GREEN }}>Acción realizada ({fmtDate(action.fechaHora)}): {action.descripcion}</div>)}
+              {itemPhotos.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>{itemPhotos.map((photo) => <img key={photo.id} src={photo.url} alt={`Foto: ${f.item?.t || f.id}`} style={{ width: 150, height: 112, objectFit: 'cover', borderRadius: 6, border: `1px solid ${LINE}` }} />)}</div>}
+            </div>
+          );
+        })}
+
+        {warnings.length > 0 && (<>
+          <h2 style={reportH2}>Para evaluar en persona</h2>
+          {warnings.map((w) => <div key={w.ocupanteId + w.factor} style={{ ...reportText, marginBottom: 4 }}>• <strong>{w.ocupante}</strong>: «{w.factor}» no tiene un multiplicador con evidencia suficiente; el índice no mide ese riesgo con precisión{w.riesgo === 'CAÍDA' ? ' (en silla de ruedas, revisar sobre todo los traslados: cama, inodoro, ducha)' : ''}.</div>)}
+        </>)}
+
+        {notSeen.length > 0 && (<>
+          <h2 style={reportH2}>No se pudieron verificar</h2>
+          {notSeen.map((n, i) => <div key={i} style={{ ...reportText, marginBottom: 3 }}>• {n.a}: {n.item?.t}</div>)}
+        </>)}
+
+        {visita?.nota && (<><h2 style={reportH2}>Observaciones de la visita</h2><div style={{ ...reportText, whiteSpace: 'pre-wrap' }}>{visita.nota}</div></>)}
+
+        <h2 style={reportH2}>Cómo leer este informe</h2>
+        <div style={{ ...reportText, fontSize: 12.5, color: MUTE }}>
+          Cada peligro suma <strong>PB × MV</strong>: PB es la gravedad de la consecuencia (1 a 5) y MV el multiplicador de vulnerabilidad del ocupante más expuesto. El <strong>ICS</strong> de un ambiente es la suma de sus peligros. Umbrales provisionales: ICS {DEFAULT_THRESHOLDS.controlMax} = Controlado · hasta {DEFAULT_THRESHOLDS.moderateMax} = Moderado · más de {DEFAULT_THRESHOLDS.moderateMax} = Crítico. Una <strong>condición crítica inmediata (CCI)</strong> vuelve crítico el ambiente y la vivienda, sin importar la suma.
+          Este informe describe lo observado el día de la visita y no reemplaza la evaluación de un profesional de la salud ni de un matriculado en instalaciones de gas o electricidad.
+        </div>
+        <div style={{ ...reportText, fontSize: 11.5, color: MUTE, marginTop: 8 }}>Catálogo {catalogVersion} · BC-ICS {CATALOG.metadata.bcics} · MV {CATALOG.metadata.mv}</div>
+
+        <div className="cs-avoid-break" style={{ display: 'flex', gap: 24, marginTop: 36 }}>
+          <div style={{ flex: 1, borderTop: `1px solid ${INK}`, paddingTop: 6, ...reportText, fontSize: 12, color: MUTE }}>Inspector/a — firma y aclaración</div>
+          <div style={{ flex: 1, borderTop: `1px solid ${INK}`, paddingTop: 6, ...reportText, fontSize: 12, color: MUTE }}>Ocupante — recibí copia</div>
+        </div>
+        <footer style={{ marginTop: 24, paddingTop: 8, borderTop: `1px solid ${LINE}`, ...reportText, fontSize: 11, color: MUTE, textAlign: 'center' }}>Casa Segura® · {COPYRIGHT}</footer>
+      </article>
+    </div>
+  );
+}
+
 /* ================= Aviso de uso (primer ingreso) ================= */
 // BORRADOR: el texto debe revisarlo la autora (y asesoría legal) antes de publicar en tiendas.
 function AvisoInicial({ onAccept }) {
@@ -866,6 +1191,13 @@ export default function CasaSeguraApp() {
 
 function CasaSeguraAppInner() {
   const pwa = usePwaUpdate();
+  const [theme, setTheme] = useState(readTheme);
+  const toggleTheme = () => setTheme((current) => {
+    const next = current === 'dark' ? 'light' : 'dark';
+    try { window.localStorage.setItem(THEME_KEY, next); } catch { /* sin almacenamiento: dura hasta cerrar */ }
+    applyTheme(next);
+    return next;
+  });
   const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen
   const [ambienteActivo, setAmbienteActivo] = useState(null);
   const [navigationStack, setNavigationStack] = useState([{ screen: 'home', ambiente: null }]);
@@ -1006,10 +1338,10 @@ function CasaSeguraAppInner() {
   if (!loaded) return <div className="cs-shell" style={{ ...shell, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div role="status" style={{ fontFamily: FONT_UI, color: MUTE, fontSize: 16 }}>Cargando la inspección…</div></div>;
   return (
     <div className="cs-shell cs-with-nav" style={shell}>
-      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onExport={exportCase} storagePersisted={storagePersisted} />}
+      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onContinue={(a) => navigate('checklist', a)} onExport={exportCase} storagePersisted={storagePersisted} theme={theme} onToggleTheme={toggleTheme} />}
       {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
       {screen === 'lista' && (
-        <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
+        <ListaAmbientes respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
@@ -1017,18 +1349,22 @@ function CasaSeguraAppInner() {
           onBack={() => backTo('lista')} onNext={goNextEnvironment} />
       )}
       {screen === 'resumen' && (
-        <Resumen respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
+        <Resumen respuestas={respuestas} ocupantes={ocupantes} onReport={() => navigate('informe')} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpenAmbiente={(a) => navigate('checklist', a)} />
+      )}
+      {screen === 'informe' && (
+        <Informe respuestas={respuestas} ocupantes={ocupantes} visita={visita} catalogVersion={catalogVersion} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')} />
       )}
       {screen === 'home' && (
         <details style={{ margin: '0 16px 16px', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: '4px 14px' }}>
           <summary style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, padding: '12px 0', cursor: 'pointer', minHeight: 24 }}>Ajustes y datos</summary>
+          <button onClick={toggleTheme} style={{ ...btnGhost, width: '100%', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={20} />{theme === 'dark' ? 'Usar modo claro' : 'Usar modo oscuro'}</button>
           <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.5 }}>Catálogo {catalogVersion} · BC-ICS {CATALOG.metadata.bcics} · MV {CATALOG.metadata.mv}</div>
           <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.5, marginTop: 10 }}>Reiniciar borra ocupantes, respuestas, notas y fotos de este dispositivo. Descargá una copia antes.</div>
           <button onClick={reset} style={{ ...btnGhost, width: '100%', margin: '10px 0 12px', color: RED_DARK, borderColor: RED }}>{resetArmed ? 'Tocá de nuevo para confirmar el borrado' : 'Reiniciar caso'}</button>
         </details>
       )}
-      <footer style={{ padding: '10px 12px', textAlign: 'center', fontFamily: FONT_UI, fontSize: 12, color: MUTE }}>
+      <footer className="cs-noprint" style={{ padding: '10px 12px', textAlign: 'center', fontFamily: FONT_UI, fontSize: 12, color: MUTE }}>
         {COPYRIGHT}
       </footer>
       <BottomNav current={screen === 'checklist' ? 'lista' : screen} onSelect={goTab} />
