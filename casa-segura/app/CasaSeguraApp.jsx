@@ -9,6 +9,7 @@ import { guidanceForItem, smokeDetectorRecommendation } from './inspection-guida
 import { summarizeCompletion } from './completion.mjs';
 import { ageGroupLabel, hasAge, initialVisit, invalidOccupants, MAX_AGE, occupantIssues } from './occupants.mjs';
 import { allNotApplicable, clearNotApplicable, markMissingEnvironment } from './environment-bulk.mjs';
+import { GUIDED_STEPS, guidedState } from './guided.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -240,6 +241,8 @@ function BottomNav({ current, onSelect }) {
 
 /* ---------- Tema: oscuro por defecto; «claro» queda guardado en el dispositivo ---------- */
 const THEME_KEY = 'cs-tema';
+const MODE_KEY = 'cs-modo';
+const GUIDE_KEY = 'cs-guia';
 function readTheme() {
   try { return window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
 }
@@ -339,7 +342,57 @@ function ThemeToggle({ theme, onToggle, style }) {
     }}><Icon name={dark ? 'sun' : 'moon'} size={20} /></button>
   );
 }
-function Home({ ocupantes, respuestas, onGo, onContinue, visita, onVisitChange, errorDatos, onExport, storagePersisted, theme, onToggleTheme }) {
+const heroLink = { display: 'block', margin: '10px auto 0', background: 'transparent', border: 'none', color: '#C9D8E6', fontFamily: FONT_UI, fontSize: 13.5, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer', minHeight: 36, padding: '4px 8px' };
+function HeroButton({ icon, title, sub, onClick, ghost }) {
+  return (
+    <button onClick={onClick} style={{ width: '100%', marginTop: 10, minHeight: 60, borderRadius: 12, border: ghost ? '1px solid rgba(255,255,255,0.45)' : 'none', background: ghost ? 'transparent' : '#fff', color: ghost ? '#fff' : '#0E2238', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', textAlign: 'left' }}>
+      <Icon name={icon} size={22} />
+      <span style={{ flex: 1 }}>
+        <span style={{ display: 'block', fontFamily: FONT_UI, fontWeight: 700, fontSize: 16 }}>{title}</span>
+        <span style={{ display: 'block', fontFamily: FONT_UI, fontSize: 13, color: ghost ? '#C9D8E6' : '#3C4B58', marginTop: 2, lineHeight: 1.35 }}>{sub}</span>
+      </span>
+    </button>
+  );
+}
+
+/* Barra de la inspección asistida: dice en qué paso está la persona y ofrece el siguiente. */
+function GuidedBar({ guided, screen, ambienteActivo, onAction, onExit }) {
+  const step = guided.current;
+  let text; let action = null;
+  if (!step) { text = 'Inspección asistida completa ✓'; action = { label: 'Ir al inicio', key: 'home' }; }
+  else if (step.key === 'ocupantes') {
+    text = 'Cargá al menos una persona (con edad válida).';
+    action = screen === 'ficha' ? null : { label: 'Ir a Ocupantes', key: 'go' };
+  } else if (step.key === 'ambientes') {
+    text = screen === 'ficha' ? 'Ocupantes listos. Ahora, los ambientes de la casa.' : 'Destildá los ambientes que no existen en la casa.';
+    action = screen === 'lista' ? { label: 'Confirmar ambientes ›', key: 'confirmAmbientes' } : { label: screen === 'ficha' ? 'Siguiente: ambientes ›' : 'Ir a Ambientes', key: 'go' };
+  } else if (step.key === 'recorrido') {
+    text = `${guided.completedEnvironments} de ${guided.presentCount} ambientes · faltan ${guided.totalItems - guided.answeredItems} ítems`;
+    action = screen === 'checklist' && ambienteActivo === guided.nextEnvironment ? null : { label: `Seguir con: ${guided.nextEnvironment} ›`, key: 'go' };
+    if (!action) text += ' · respondé los ítems de este ambiente';
+  } else if (step.key === 'resumen') {
+    text = 'Recorrido terminado. Revisá el resultado.';
+    action = { label: screen === 'resumen' ? 'Siguiente: informe ›' : 'Ver resumen', key: screen === 'resumen' ? 'resumenListo' : 'go' };
+  } else {
+    text = screen === 'informe' ? 'Guardá el PDF con el botón de arriba.' : 'Último paso: el informe.';
+    action = { label: screen === 'informe' ? 'Terminar ✓' : 'Ver informe', key: screen === 'informe' ? 'informeListo' : 'go' };
+  }
+  return (
+    <div className="cs-noprint" role="region" aria-label="Inspección asistida" style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(61px + env(safe-area-inset-bottom, 0px))', zIndex: 19, maxWidth: 480, margin: '0 auto', background: NAVY_DARK, color: '#fff', padding: '12px 12px 8px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 -4px 14px rgba(0,0,0,0.18)' }}>
+      <div role="progressbar" aria-label="Avance de la inspección" aria-valuemin={0} aria-valuemax={100} aria-valuenow={guided.percent} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 5, background: 'rgba(255,255,255,0.15)' }}>
+        <div style={{ width: `${guided.percent}%`, height: '100%', background: '#7FD19B', transition: 'width .3s' }} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0, fontFamily: FONT_UI }}>
+        <div style={{ fontSize: 12, color: '#B9CBDC', letterSpacing: 0.3 }}>{step ? `Paso ${step.number} de ${GUIDED_STEPS.length} · ${step.title} · ` : ''}<strong style={{ color: '#fff' }}>{guided.percent} %</strong>{guided.percent < 100 ? ` · falta ${100 - guided.percent} %` : ''}</div>
+        <div style={{ fontSize: 13.5, lineHeight: 1.3 }}>{text}</div>
+      </div>
+      {action && <button onClick={() => onAction(action.key)} style={{ flexShrink: 0, minHeight: 44, maxWidth: '55%', borderRadius: 10, border: 'none', background: '#fff', color: '#0E2238', fontFamily: FONT_UI, fontWeight: 700, fontSize: 14, padding: '0 12px', cursor: 'pointer' }}>{action.label}</button>}
+      <button onClick={onExit} aria-label="Salir de la inspección asistida" title="Pasar a modo manual" style={{ flexShrink: 0, width: 36, height: 44, border: 'none', background: 'transparent', color: '#B9CBDC', fontSize: 20, cursor: 'pointer' }}>×</button>
+    </div>
+  );
+}
+
+function Home({ ocupantes, respuestas, onGo, onContinue, visita, onVisitChange, errorDatos, onExport, storagePersisted, theme, onToggleTheme, modo, onChooseMode, guided, onGuidedContinue }) {
   const progress = AMBIENTES.map((a) => ({ a, ...environmentProgress(respuestas, a) }));
   const enVivienda = progress.filter((p) => !p.missing);
   const completos = enVivienda.filter((p) => p.answered === p.total).length;
@@ -363,13 +416,38 @@ function Home({ ocupantes, respuestas, onGo, onContinue, visita, onVisitChange, 
           <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{ocupantes.length}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ocupantes</div></div>
           <div><div style={{ fontFamily: FONT_MONO, fontSize: 26, fontWeight: 700 }}>{completos}/{enVivienda.length}</div><div style={{ fontFamily: FONT_UI, fontSize: 12, color: '#B9CBDC' }}>ambientes completos</div></div>
         </div>
-        <button onClick={primary.go} style={{ width: '100%', marginTop: 16, minHeight: 56, borderRadius: 12, border: 'none', background: '#fff', color: '#0E2238', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', textAlign: 'left' }}>
-          <Icon name="play" size={22} />
-          <span style={{ flex: 1 }}>
-            <span style={{ display: 'block', fontFamily: FONT_UI, fontWeight: 700, fontSize: 16 }}>{primary.label}</span>
-            <span style={{ display: 'block', fontFamily: FONT_UI, fontSize: 13, color: '#3C4B58', marginTop: 2 }}>{primary.sub}</span>
-          </span>
-        </button>
+        {modo === null && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ fontFamily: FONT_UI, fontSize: 15, fontWeight: 700, marginBottom: 10 }}>¿Cómo querés hacer la inspección?</div>
+            <HeroButton icon="play" title="Inspección asistida" sub="Te guío paso a paso: ocupantes, ambientes, recorrido e informe" onClick={() => onChooseMode('asistida')} />
+            <HeroButton ghost icon="list" title="Elegir manualmente" sub="Vas a cada sección cuando quieras" onClick={() => onChooseMode('manual')} />
+          </div>
+        )}
+        {modo === 'asistida' && (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 16, fontFamily: FONT_UI }}>
+              <span style={{ fontSize: 13, color: '#C9D8E6' }}>Avance de la inspección</span>
+              <span style={{ fontSize: 13 }}><strong style={{ fontSize: 18 }}>{guided.percent} %</strong>{guided.percent < 100 ? <span style={{ color: '#C9D8E6' }}> · falta {100 - guided.percent} %</span> : null}</span>
+            </div>
+            <div role="progressbar" aria-label="Avance de la inspección" aria-valuemin={0} aria-valuemax={100} aria-valuenow={guided.percent} style={{ height: 8, background: 'rgba(255,255,255,0.18)', borderRadius: 999, marginTop: 6, overflow: 'hidden' }}>
+              <div style={{ width: `${guided.percent}%`, height: '100%', background: '#7FD19B', borderRadius: 999, transition: 'width .3s' }} />
+            </div>
+            <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+              {guided.steps.map((step) => <div key={step.key} title={step.title} style={{ flex: 1, textAlign: 'center', fontFamily: FONT_UI, fontSize: 11, color: step.done ? '#7FD19B' : step === guided.current ? '#fff' : '#9FB6CC', fontWeight: step === guided.current ? 700 : 400, lineHeight: 1.3 }}><div aria-hidden="true">{step.done ? '✓' : step === guided.current ? '●' : '○'}</div>{step.title.split(' ')[0]}</div>)}
+            </div>
+            <HeroButton icon="play"
+              title={guided.finished ? 'Inspección terminada ✓' : `Paso ${guided.current.number} de ${GUIDED_STEPS.length}: ${guided.current.title}`}
+              sub={guided.finished ? 'Podés volver a abrir el informe cuando quieras' : guided.current.key === 'recorrido' && guided.nextEnvironment ? `Seguir con: ${guided.nextEnvironment} · ${guided.completedEnvironments} de ${guided.presentCount} ambientes completos` : guided.current.hint}
+              onClick={onGuidedContinue} />
+            <button onClick={() => onChooseMode('manual')} style={heroLink}>Cambiar a modo manual</button>
+          </>
+        )}
+        {modo === 'manual' && (
+          <>
+            <HeroButton icon="play" title={primary.label} sub={primary.sub} onClick={primary.go} />
+            <button onClick={() => onChooseMode('asistida')} style={heroLink}>Usar la inspección asistida</button>
+          </>
+        )}
       </div>
       {errorDatos && <div role="alert" style={{ padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 }}>{errorDatos}</div>}
       <BigButton icon="people" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
@@ -551,9 +629,9 @@ function EnvironmentRow({ a, s, onOpen }) {
     </button>
   );
 }
-function ListaAmbientes({ respuestas, setRespuestas, ocupantes, onOpen, onBack, onFixOccupants, catalogVersion }) {
+function ListaAmbientes({ respuestas, setRespuestas, ocupantes, onOpen, onBack, onFixOccupants, catalogVersion, autoChoose = false }) {
   const { inspection, error } = useMemo(() => safeAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(autoChoose);
   const [saveError, setSaveError] = useState('');
   const missing = new Set(AMBIENTES.filter((a) => environmentProgress(respuestas, a).missing));
   const present = AMBIENTES.filter((a) => !missing.has(a));
@@ -1198,7 +1276,11 @@ function CasaSeguraAppInner() {
     applyTheme(next);
     return next;
   });
-  const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen
+  const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen | informe
+  // Modo de trabajo: null (todavía no eligió), 'asistida' o 'manual'. Queda guardado en el dispositivo.
+  const [modo, setModo] = useState(() => { try { const value = window.localStorage.getItem(MODE_KEY); return value === 'asistida' || value === 'manual' ? value : null; } catch { return null; } });
+  const [guia, setGuia] = useState(() => { try { return JSON.parse(window.localStorage.getItem(GUIDE_KEY)) || {}; } catch { return {}; } });
+  const updateGuia = (patch) => setGuia((current) => { const next = { ...current, ...patch }; saveJSON(GUIDE_KEY, next); return next; });
   const [ambienteActivo, setAmbienteActivo] = useState(null);
   const [navigationStack, setNavigationStack] = useState([{ screen: 'home', ambiente: null }]);
   const [ocupantes, setOcupantes] = useState([]);
@@ -1211,6 +1293,12 @@ function CasaSeguraAppInner() {
   const [noticeAccepted, setNoticeAccepted] = useState(() => { try { return JSON.parse(window.localStorage.getItem(NOTICE_KEY))?.version === NOTICE_VERSION; } catch { return false; } });
   const [storagePersisted, setStoragePersisted] = useState(null);
   const saveTimer = useRef(null);
+  const guided = useMemo(() => guidedState({
+    occupantCount: ocupantes.length,
+    occupantsValid: invalidOccupants(ocupantes).length === 0,
+    guide: guia,
+    environments: AMBIENTES.map((a) => ({ a, ...environmentProgress(respuestas, a) })),
+  }), [ocupantes, respuestas, guia]);
   const visitTimer = useRef(null);
   const resetTimer = useRef(null);
 
@@ -1289,6 +1377,27 @@ function CasaSeguraAppInner() {
     setNavigationStack(nextStack); setAmbienteActivo(ambiente);
     saveJSON('cs-navigation', { stack: nextStack });
   };
+  const chooseMode = (value) => {
+    setModo(value);
+    try { window.localStorage.setItem(MODE_KEY, value); } catch { /* sin almacenamiento */ }
+    if (value === 'asistida') goGuidedStep();
+  };
+  // Lleva a la pantalla del paso actual de la inspección asistida.
+  const goGuidedStep = (state = guided) => {
+    const step = state.current?.key;
+    if (step === 'ocupantes') navigate('ficha');
+    else if (step === 'ambientes') navigate('lista');
+    else if (step === 'recorrido' && state.nextEnvironment) navigate('checklist', state.nextEnvironment);
+    else if (step === 'resumen') navigate('resumen');
+    else navigate('informe');
+  };
+  const onGuidedAction = (key) => {
+    if (key === 'home') { goTab('home'); return; }
+    if (key === 'confirmAmbientes') { updateGuia({ ambientesConfirmados: true }); if (guided.nextEnvironment) navigate('checklist', guided.nextEnvironment); else navigate('resumen'); return; }
+    if (key === 'resumenListo') { updateGuia({ resumenVisto: true }); navigate('informe'); return; }
+    if (key === 'informeListo') { updateGuia({ informeVisto: true }); goTab('home'); return; }
+    goGuidedStep();
+  };
   useEffect(() => { window.scrollTo(0, 0); }, [screen, ambienteActivo]);
   const backTo = (fallbackScreen) => {
     if (hasAppHistoryBack(window.history)) window.history.back();
@@ -1325,23 +1434,24 @@ function CasaSeguraAppInner() {
     setResetArmed(false); setLoaded(false);
     const homeStack = [{ screen: 'home', ambiente: null }];
     const freshVisit = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
-    for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion']) window.localStorage.removeItem(key);
+    for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion', GUIDE_KEY, MODE_KEY]) window.localStorage.removeItem(key);
     try { const store = getInspectionStore(); await store.clearAll(); await store.saveVisit(freshVisit); setErrorDatos(''); }
     catch (error) { setErrorDatos(`No se pudieron borrar todos los datos locales: ${friendlyError(error)}`); }
     restoreAppHistory(window.history, homeStack);
     setNavigationStack(homeStack); setScreen('home'); setAmbienteActivo(null);
-    setOcupantes([]); setRespuestas({}); setCatalogVersion(CATALOG.metadata.catalogVersion); setVisita(freshVisit); setLoaded(true);
+    setOcupantes([]); setRespuestas({}); setGuia({}); setModo(null); setCatalogVersion(CATALOG.metadata.catalogVersion); setVisita(freshVisit); setLoaded(true);
   };
 
   const shell = { fontFamily: FONT_UI, background: PAPER, color: INK };
+  const showGuide = modo === 'asistida' && screen !== 'home';
   if (!noticeAccepted) return <div className="cs-shell" style={shell}><AvisoInicial onAccept={acceptNotice} /></div>;
   if (!loaded) return <div className="cs-shell" style={{ ...shell, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div role="status" style={{ fontFamily: FONT_UI, color: MUTE, fontSize: 16 }}>Cargando la inspección…</div></div>;
   return (
-    <div className="cs-shell cs-with-nav" style={shell}>
-      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onContinue={(a) => navigate('checklist', a)} onExport={exportCase} storagePersisted={storagePersisted} theme={theme} onToggleTheme={toggleTheme} />}
+    <div className={`cs-shell cs-with-nav${showGuide ? ' cs-with-guide' : ''}`} style={shell}>
+      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onContinue={(a) => navigate('checklist', a)} onExport={exportCase} storagePersisted={storagePersisted} theme={theme} onToggleTheme={toggleTheme} modo={modo} onChooseMode={chooseMode} guided={guided} onGuidedContinue={() => goGuidedStep()} />}
       {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
       {screen === 'lista' && (
-        <ListaAmbientes respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
+        <ListaAmbientes autoChoose={modo === 'asistida' && guided.current?.key === 'ambientes'} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
@@ -1367,6 +1477,7 @@ function CasaSeguraAppInner() {
       <footer className="cs-noprint" style={{ padding: '10px 12px', textAlign: 'center', fontFamily: FONT_UI, fontSize: 12, color: MUTE }}>
         {COPYRIGHT}
       </footer>
+      {showGuide && <GuidedBar guided={guided} screen={screen} ambienteActivo={ambienteActivo} onAction={onGuidedAction} onExit={() => chooseMode('manual')} />}
       <BottomNav current={screen === 'checklist' ? 'lista' : screen} onSelect={goTab} />
       {pwa.updateReady && <UpdateBanner onUpdate={() => { clearTimeout(saveTimer.current); saveJSON('cs-ocupantes', ocupantes); saveJSON('cs-respuestas', respuestas); saveJSON('cs-navigation', { stack: navigationStack }); pwa.applyUpdate(); }} onDismiss={pwa.dismiss} />}
     </div>

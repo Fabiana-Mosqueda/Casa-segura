@@ -76,6 +76,7 @@ const css = `:root{${LIGHT}}:root:not([data-theme="light"]){${DARK}}@media print
   // Contenedor tipo teléfono: en pantallas grandes la app queda centrada como una columna.
   + '.cs-shell{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh}'
   + '.cs-with-nav{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}'
+  + '.cs-with-nav.cs-with-guide{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}'
   + '@media(min-width:560px){body{background:var(--mutebg)}.cs-shell{border-left:1px solid var(--line);border-right:1px solid var(--line);overflow:clip}}'
   + '@media print{@page{size:A4;margin:14mm}html,body{background:#fff!important}.cs-noprint{display:none!important}.cs-shell{max-width:none!important;border:0!important;overflow:visible!important;padding:0!important;background:#fff!important}.cs-report{margin:0!important;padding:0!important;border:0!important;border-radius:0!important}.cs-avoid-break{break-inside:avoid;page-break-inside:avoid}h2{break-after:avoid;page-break-after:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
   + '@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}';
