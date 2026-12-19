@@ -34,6 +34,9 @@ const result = await build({
   platform: 'browser',
   target: ['es2020'],
   outfile: 'app.bundle.js',
+  minify: true,
+  define: { 'process.env.NODE_ENV': '"production"' },
+  legalComments: 'none',
   logLevel: 'silent'
 });
 const js = result.outputFiles[0].text;
@@ -41,7 +44,6 @@ const css = `:root{--navy:#16324F;--navy-dark:#0E2238;--paper:#F5F3EE;--card:#ff
 const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Casa Segura® — Inspector de campo</title><style>${css}</style></head><body><div id="root"></div><script>${js}</script></body></html>`;
 await Promise.all([
   writeFile(path.join(dist, 'CasaSeguraApp.html'), html, 'utf8'),
-  writeFile(path.join(dist, 'test.html'), html, 'utf8'),
   writeFile(path.join(root, 'app', 'CasaSeguraApp.html'), html, 'utf8')
 ]);
 console.log(`Build OK: app/CasaSeguraApp.html y dist/CasaSeguraApp.html (${html.length} caracteres)`);
