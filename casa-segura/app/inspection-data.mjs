@@ -70,6 +70,7 @@ export function createInMemoryInspectionStore() {
     async getVisit() { return visit; },
     async saveVisit(value) { visit = { ...value, id: 'principal' }; return visit; },
     async clearAll() { items.clear(); photos.clear(); visit = null; },
+    async exportAll() { return { items: [...items.values()], photos: [...photos.values()], visit }; },
   };
 }
 function requestResult(request) { return new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error || new Error('Error de IndexedDB.')); }); }
@@ -90,6 +91,7 @@ export function createIndexedDbInspectionStore(indexedDBApi = globalThis.indexed
     async deletePhoto(id) { const db = await database; const tx = db.transaction(STORE_PHOTOS, 'readwrite'); const done = transactionResult(tx); tx.objectStore(STORE_PHOTOS).delete(id); await done; },
     async getVisit() { const db = await database; const tx = db.transaction(STORE_VISITS, 'readonly'); const done = transactionResult(tx); const value = await requestResult(tx.objectStore(STORE_VISITS).get('principal')); await done; return value || null; },
     async saveVisit(value) { const db = await database; const tx = db.transaction(STORE_VISITS, 'readwrite'); const done = transactionResult(tx); const saved = { ...value, id: 'principal' }; tx.objectStore(STORE_VISITS).put(saved); await done; return saved; },
+    async exportAll() { const db = await database; const tx = db.transaction([STORE_ITEMS, STORE_PHOTOS, STORE_VISITS], 'readonly'); const done = transactionResult(tx); const [itemValues, photoValues, visit] = await Promise.all([requestResult(tx.objectStore(STORE_ITEMS).getAll()), requestResult(tx.objectStore(STORE_PHOTOS).getAll()), requestResult(tx.objectStore(STORE_VISITS).get('principal'))]); await done; return { items: itemValues, photos: photoValues, visit: visit || null }; },
     async clearAll() { const db = await database; const tx = db.transaction([STORE_ITEMS, STORE_PHOTOS, STORE_VISITS], 'readwrite'); const done = transactionResult(tx); for (const name of [STORE_ITEMS, STORE_PHOTOS, STORE_VISITS]) tx.objectStore(name).clear(); await done; },
   };
 }
