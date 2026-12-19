@@ -614,6 +614,9 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
             </div>
           );
         })}
+        <div style={{ padding: 12, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.45 }}>
+          ¿Viste un peligro que no está en esta lista? Anotalo en la <strong>nota libre de los datos de la visita</strong> (pantalla de inicio), indicando el ambiente. Los ítems de «otro peligro» con su propia clasificación llegan en la v2. Si es una condición crítica, avisá a los ocupantes en el momento.
+        </div>
       </div>
       {cciAlert && (
         <div role="alertdialog" aria-modal="true" aria-labelledby="cci-title" style={{ position: 'fixed', inset: 0, background: 'rgba(10,20,30,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 50 }}>
