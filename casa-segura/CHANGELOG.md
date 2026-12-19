@@ -1,4 +1,19 @@
 # Changelog
+## v2.7 (en preparación) — Fase 1 de la auditoría técnica
+Sin cambios en BC-ICS v1, PB, MV, CCI ni en el motor de cálculo.
+
+> **Límite de autoría.** Todo lo anterior a esta versión es trabajo de la autora: termina en el commit `c154ac9`, marcado con la etiqueta `autora-v2.6`. Desde acá los cambios vienen de la auditoría técnica, en la rama `claude/fase-1-criticos`, y no tocan `main` hasta que la autora los apruebe.
+> Para volver a la versión de la autora: `git checkout autora-v2.6`. Para descartar un arreglo puntual: `git revert <commit>` (cada commit de la rama cubre un tema).
+- Una edad inválida ya no deja la app en blanco: se valida al cargar (entero 0–120) y los datos viejos inválidos muestran un aviso con acceso a Ocupantes. Red de seguridad ante errores inesperados.
+- Ocupantes: se pueden eliminar; aviso si falta el nombre; sugerencia de usar alias; ya no aparece "niño <5" cuando la edad está vacía.
+- Datos de la visita: una inspección nueva ya no arranca con "Seco / Día" precargados.
+- Al marcar "Hay peligro" en un ítem CCI aparece una alerta inmediata; los ítems CCI se identifican con un chip visible.
+- Botón "Este ambiente no existe en la vivienda": marca N/C solo los ítems sin responder (reversible).
+- Las notas se guardan al dejar de escribir y al salir de la pantalla, no en cada tecla.
+- Copia de seguridad: descarga del caso completo (JSON con fotos) y pedido de almacenamiento persistente.
+- Aviso de uso en el primer ingreso (texto en borrador, pendiente de revisión).
+- Build de producción minificado (1,54 MB → 0,5 MB); se quitan `build_app.py`, `tsconfig.json`, `typescript` y la copia `dist/test.html`.
+
 ## v2.6 (piloto)
 - Etiquetas de respuesta centradas en peligro y posibilidad de deshacer respuestas.
 - ABIERTO no respondido queda fuera de la evaluación; respondido “No” requiere revisión y no suma al ICS.
