@@ -23,6 +23,21 @@ Fuente: `HALLAZGOS-PILOTO-1.md` adjunto. Estos puntos quedan como propuestas y d
 - Hasta que existan instancias repetibles, documentar el peor caso y cuál ambiente se observó.
 - Revisar los ítems genéricos y los 29 candidatos de `Revision_items_ambiguos.xlsx`.
 
+## Pendientes técnicos de la auditoría (v2.7)
+
+Plan completo y diagnóstico en `docs/auditoria/Auditoria_Casa_Segura_SDD.md` (sección 8). Hecho: Fases 1 y 2, salvo lo de esta lista.
+
+- **Importar un caso** desde el JSON que hoy se exporta (auditoría 1.11). Hoy solo se descarga; no hay restauración.
+- **Consentimiento del hogar** para datos de salud y fotos: casilla con fecha en la visita (1.12).
+- **Configuración versionada** (`config/app-config.json`): umbrales, vínculos de condiciones, límites de fotos y textos fuera del código (1.13).
+- **Una sola fuente de datos** (2.12): hoy las respuestas viven en `localStorage` (`cs-respuestas`) y los registros (notas, fotos, acciones) en IndexedDB. Unificar en IndexedDB por `item.id`, con migración. Es la base para el punto siguiente.
+- **Varias inspecciones por dispositivo**: hoy hay un solo caso en curso; «Reiniciar caso» lo borra.
+- **Exposición por ocupante y ambiente**: la app asume que todos los ocupantes transitan todos los ambientes (`house-config.mjs` es el modelo previsto, todavía sin usar en la app).
+- **Prueba en celulares reales** (Android de gama baja e iPhone) y auditoría Lighthouse (2.11).
+- **Revisión legal** del aviso de primer uso y del texto del informe (descargo, Ley 25.326).
+- **Repositorio público**: el README pide repositorio privado; decisión de la autora.
+- **Google Play (auditoría Fase 3)**: Capacitor, íconos adaptativos, botón Atrás nativo, exportar con Filesystem/Share, AAB firmado, política de privacidad, Data Safety, prueba cerrada.
+
 ## Otros pendientes
 
 - Confirmar con profesional correspondiente el uso del signo ® para la marca.
