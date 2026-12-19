@@ -3,7 +3,7 @@ import catalogMetadata from '../catalog/metadata.json';
 import catalogItems from '../catalog/items.json';
 import catalogFactors from '../catalog/factores-mv.json';
 import { calculateICS, DEFAULT_THRESHOLDS } from '../engine/ics-engine.mjs';
-import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
+import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, replaceAppRoute, restoreAppHistory } from './navigation.mjs';
 import { createCorrectiveAction, DEFAULT_INSTANCE_ID, getInspectionStore, processPhoto } from './inspection-data.mjs';
 import { guidanceForItem, smokeDetectorRecommendation } from './inspection-guidance.mjs';
 import { summarizeCompletion } from './completion.mjs';
@@ -42,19 +42,27 @@ const NAVY_DARK = '#0E2238';
 const PAPER = '#F5F3EE';
 const CARD = '#FFFFFF';
 const INK = '#20303F';
-const MUTE = '#6B7A88';
+const MUTE = '#55636F';
 const LINE = '#E2E0D8';
-const GREEN = '#2E7D46';
+const GREEN = '#246A39';
 const GREEN_BG = '#E7F3EA';
-const AMBER = '#C97A1A';
+const AMBER = '#8A5208';
 const AMBER_BG = '#FBEEDD';
-const RED = '#B23A2E';
+const RED = '#A3342A';
 const RED_BG = '#F7E7E4';
 const RED_DARK = '#7A1F17';
+// Fondos de estado con texto blanco: mismos valores en modo claro y oscuro (contraste ≥ 6:1).
+const SOLID_GREEN = '#246A39';
+const SOLID_AMBER = '#8A5208';
+const SOLID_RED = '#A3342A';
+const SOLID_MUTE = '#55636F';
+// Acento de navegación: azul marino en claro; en oscuro el build lo cambia por un celeste legible.
+const ACCENT = '#16324F';
 
-const FONT_UI = "'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif";
-const FONT_MONO = "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
-const FONT_DISPLAY = "'Barlow Semi Condensed', 'IBM Plex Sans', ui-sans-serif, sans-serif";
+// Fuentes del sistema: no se descarga nada y se ven nativas en Android e iOS.
+const FONT_UI = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const FONT_DISPLAY = FONT_UI;
 
 /* ---------- Condiciones de vulnerabilidad seleccionables ---------- */
 const CONDITION_BINDINGS = [
@@ -122,6 +130,13 @@ function safeAppInspection(respuestas, ocupantes) {
   try { return { inspection: calculateAppInspection(respuestas, ocupantes) }; }
   catch (error) { return { error: 'No se pudo calcular el índice: ' + error.message }; }
 }
+/** Mensaje entendible para errores de almacenamiento del navegador. */
+function friendlyError(error) {
+  const name = error?.name || '';
+  if (name === 'QuotaExceededError') return 'No queda espacio en el dispositivo para guardar. Descargá una copia del caso y liberá espacio (por ejemplo, borrando fotos que ya no necesites).';
+  if (name === 'InvalidStateError' || name === 'UnknownError' || name === 'SecurityError') return 'El navegador no permitió guardar los datos (puede pasar en modo incógnito). Abrí la app en una ventana normal.';
+  return error?.message || String(error);
+}
 function uid() { return Math.random().toString(36).slice(2, 10); }
 
 /* ---------- storage helpers ---------- */
@@ -153,21 +168,92 @@ function Chip({ children, tone = 'mute' }) {
   );
 }
 
-function TopBar({ title, onBack }) {
+function TopBar({ title, onBack, subtitle, progress }) {
   return (
-    <div style={{
-      background: NAVY, color: '#fff', padding: '14px 16px', display: 'flex',
-      alignItems: 'center', gap: 10, position: 'sticky', top: 0, zIndex: 10,
+    <header style={{
+      background: NAVY, color: '#fff', padding: '12px 16px', paddingTop: 'calc(12px + env(safe-area-inset-top, 0px))',
+      position: 'sticky', top: 0, zIndex: 10,
     }}>
-      {onBack && (
-        <button onClick={onBack} style={{
-          background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff',
-          borderRadius: 8, width: 34, height: 34, fontSize: 18, cursor: 'pointer',
-        }}>‹</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {onBack && (
+          <button onClick={onBack} aria-label="Volver" style={{
+            background: 'rgba(255,255,255,0.14)', border: 'none', color: '#fff', flexShrink: 0,
+            borderRadius: 12, width: 48, height: 48, fontSize: 26, lineHeight: 1, cursor: 'pointer',
+          }}>‹</button>
+        )}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontFamily: FONT_MONO, fontSize: 12, letterSpacing: 1.2, color: '#9FB6CC', textTransform: 'uppercase' }}>{subtitle || 'Casa Segura®'}</div>
+          <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: 21, fontWeight: 700, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</h1>
+        </div>
+      </div>
+      {progress != null && (
+        <div role="progressbar" aria-label="Progreso del ambiente" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} style={{ height: 6, background: 'rgba(255,255,255,0.18)', borderRadius: 999, marginTop: 10, overflow: 'hidden' }}>
+          <div style={{ width: `${Math.round(progress * 100)}%`, height: '100%', background: '#7FD19B', transition: 'width .2s' }} />
+        </div>
       )}
-      <div>
-        <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: '#9FB6CC', textTransform: 'uppercase' }}>Casa Segura®</div>
-        <div style={{ fontFamily: FONT_DISPLAY, fontSize: 21, fontWeight: 600 }}>{title}</div>
+    </header>
+  );
+}
+
+const TABS = [
+  { screen: 'home', label: 'Inicio', icon: '🏠' },
+  { screen: 'ficha', label: 'Ocupantes', icon: '👪' },
+  { screen: 'lista', label: 'Ambientes', icon: '📋' },
+  { screen: 'resumen', label: 'Resumen', icon: '📊' },
+];
+function BottomNav({ current, onSelect }) {
+  return (
+    <nav aria-label="Secciones" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 20, maxWidth: 480, margin: '0 auto', background: CARD, borderTop: `1px solid ${LINE}`, paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div style={{ display: 'flex', maxWidth: 480, margin: '0 auto' }}>
+        {TABS.map((tab) => {
+          const active = tab.screen === current;
+          return (
+            <button key={tab.screen} onClick={() => onSelect(tab.screen)} aria-current={active ? 'page' : undefined} style={{ flex: 1, minHeight: 60, border: 'none', background: 'transparent', color: active ? ACCENT : MUTE, fontFamily: FONT_UI, fontSize: 12, fontWeight: active ? 700 : 500, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, borderTop: active ? `3px solid ${ACCENT}` : '3px solid transparent' }}>
+              <span aria-hidden="true" style={{ fontSize: 20 }}>{tab.icon}</span>{tab.label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/* ---------- PWA: service worker y aviso de versión nueva ---------- */
+// __PWA__ lo define el build: true solo en la versión instalable (dist/). En el HTML suelto
+// (abierto como archivo) no hay service worker posible, así que no se intenta registrar.
+function usePwaUpdate() {
+  const [waiting, setWaiting] = useState(null);
+  const updateRequested = useRef(false);
+  useEffect(() => {
+    const enabled = typeof __PWA__ !== 'undefined' && __PWA__;
+    if (!enabled || !('serviceWorker' in navigator) || !window.isSecureContext) return undefined;
+    // Recargar solo cuando la persona pidió actualizar: en la primera instalación el service worker
+    // también toma el control (clients.claim) y no hay que recargar en medio del trabajo.
+    let reloading = false;
+    const onControllerChange = () => { if (updateRequested.current && !reloading) { reloading = true; window.location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    navigator.serviceWorker.register('./sw.js').then((registration) => {
+      // Solo avisamos si ya había una versión controlando la página (no en la primera instalación).
+      const offer = (worker) => { if (worker && navigator.serviceWorker.controller) setWaiting(worker); };
+      offer(registration.waiting);
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        worker?.addEventListener('statechange', () => { if (worker.state === 'installed') offer(worker); });
+      });
+    }).catch(() => { /* sin service worker la app sigue funcionando en línea */ });
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+  }, []);
+  const applyUpdate = () => { updateRequested.current = true; waiting?.postMessage({ type: 'SKIP_WAITING' }); };
+  return { updateReady: Boolean(waiting), applyUpdate, dismiss: () => setWaiting(null) };
+}
+
+function UpdateBanner({ onUpdate, onDismiss }) {
+  return (
+    <div role="status" style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(68px + env(safe-area-inset-bottom, 0px))', zIndex: 30, padding: '0 12px', pointerEvents: 'none' }}>
+      <div style={{ maxWidth: 456, margin: '0 auto', background: NAVY_DARK, color: '#fff', borderRadius: 14, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.25)', pointerEvents: 'auto', fontFamily: FONT_UI }}>
+        <div style={{ flex: 1, fontSize: 14, lineHeight: 1.4 }}>Hay una versión nueva de la app. Tus datos quedan guardados.</div>
+        <button onClick={onDismiss} style={{ background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', borderRadius: 10, minHeight: 44, padding: '0 12px', cursor: 'pointer' }}>Después</button>
+        <button onClick={onUpdate} style={{ background: '#fff', color: NAVY_DARK, border: 'none', borderRadius: 10, minHeight: 44, padding: '0 14px', fontWeight: 700, cursor: 'pointer' }}>Actualizar</button>
       </div>
     </div>
   );
@@ -207,7 +293,7 @@ function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos, 
   const totalAmb = AMBIENTES.length;
   const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
   return (
-    <div style={{ padding: 16 }}>
+    <div style={{ padding: 16, paddingTop: 'calc(16px + env(safe-area-inset-top, 0px))' }}>
       <div style={{ background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`, borderRadius: 16, padding: 20, color: '#fff', marginBottom: 20 }}>
         <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, color: '#9FB6CC', textTransform: 'uppercase' }}>Prototipo de campo</div>
         <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, marginTop: 4 }}>Inspección en curso</div>
@@ -219,11 +305,11 @@ function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos, 
       {errorDatos && <div role="alert" style={{ padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 13, marginBottom: 12 }}>{errorDatos}</div>}
       <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 14 }}>
         <div style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, marginBottom: 8 }}>Datos de la visita (opcionales)</div>
-        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 }}>Inicio automático: {visita?.startedAt ? new Date(visita.startedAt).toLocaleString() : 'pendiente'}</div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginBottom: 10 }}>Inicio automático: {visita?.startedAt ? new Date(visita.startedAt).toLocaleString('es-AR') : 'pendiente'}</div>
         <label style={lbl}>Clima</label><select value={visita?.clima || ''} onChange={(event) => onVisitChange({ ...visita, clima: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="seco">Seco</option><option value="lluvia">Lluvia</option></select>
         <label style={lbl}>Luz observada</label><select value={visita?.luz || ''} onChange={(event) => onVisitChange({ ...visita, luz: event.target.value })} style={inp}><option value="">Sin especificar</option><option value="día">Día</option><option value="noche">Noche</option><option value="ambas">Ambas (día y noche)</option></select>
         <label style={lbl}>Nota libre</label><textarea value={visita?.nota || ''} onChange={(event) => onVisitChange({ ...visita, nota: event.target.value })} rows={2} placeholder="Observaciones de la visita" style={{ ...inp, resize: 'vertical' }} />
-        <div style={{ fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 9 }}>Se guarda con la inspección como dato contextual; no modifica el cálculo del ICS.</div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 9 }}>Se guarda con la inspección como dato contextual; no modifica el cálculo del ICS.</div>
       </div>
       <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
       <BigButton icon="📋" sub="Elegí un ambiente y respondé el checklist" onClick={() => onGo('lista')}>Inspeccionar ambiente</BigButton>
@@ -281,8 +367,8 @@ function FormPersona({ persona, onSave, onCancel, onDelete }) {
 }
 const lbl = { display: 'block', fontFamily: FONT_UI, fontSize: 12.5, fontWeight: 700, color: MUTE, marginTop: 10, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 };
 const inp = { width: '100%', boxSizing: 'border-box', padding: '11px 12px', borderRadius: 10, border: `1px solid ${LINE}`, fontFamily: FONT_UI, fontSize: 15, color: INK, background: CARD };
-const btnPrimary = { flex: 1, padding: '12px 16px', borderRadius: 10, border: 'none', background: NAVY, color: '#fff', fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, cursor: 'pointer' };
-const btnGhost = { flex: 1, padding: '12px 16px', borderRadius: 10, border: `1px solid ${LINE}`, background: CARD, color: INK, fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, cursor: 'pointer' };
+const btnPrimary = { flex: 1, minHeight: 48, padding: '12px 16px', borderRadius: 10, border: 'none', background: NAVY, color: '#fff', fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, cursor: 'pointer' };
+const btnGhost = { flex: 1, minHeight: 48, padding: '12px 16px', borderRadius: 10, border: `1px solid ${LINE}`, background: CARD, color: INK, fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, cursor: 'pointer' };
 
 function Ficha({ ocupantes, setOcupantes, onBack }) {
   const [editing, setEditing] = useState(null); // null | 'new' | persona
@@ -378,10 +464,10 @@ function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack, onFixOccupants 
                     <Chip tone={s.completionTone}>{s.completionLabel}</Chip>
                   </div>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, rowGap: 3, marginTop: 7, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, rowGap: 3, marginTop: 7, fontFamily: FONT_MONO, fontSize: 12, color: MUTE }}>
                   <span>Evaluadas {s.evaluadas}/{s.aplicables}</span>
-                  <span>N/C {s.noAplicables}</span>
-                  <span>N/O {s.noObservadas}</span>
+                  <span>No aplica {s.noAplicables}</span>
+                  <span>No vistos {s.noObservadas}</span>
                   <span>Pendientes {s.pendientes}</span>
                 </div>
               </div>
@@ -396,11 +482,11 @@ function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack, onFixOccupants 
 const OPCIONES = [
   { value: 'Sí', label: 'Sin peligro' },
   { value: 'No', label: 'Hay peligro' },
-  { value: 'N/C', label: 'N/C' },
-  { value: 'N/O', label: 'N/O' },
+  { value: 'N/C', label: 'No aplica' },
+  { value: 'N/O', label: 'No se pudo ver' },
 ];
 
-function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalogVersion, visita }) {
+function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, onNext, catalogVersion, visita }) {
   const items = useMemo(() => DATA.filter((d) => d.a === ambiente), [ambiente]);
   const r = respuestas[ambiente] || {};
   const [notas, setNotas] = useState({});
@@ -411,6 +497,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
   const [errorDatos, setErrorDatos] = useState('');
   const [cciAlert, setCciAlert] = useState(null);
   const [bulkArmed, setBulkArmed] = useState(false);
+  const [abiertos, setAbiertos] = useState({});
   const previewUrls = useRef([]);
   const noteTimers = useRef({});
   const pendingNotes = useRef({});
@@ -442,7 +529,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
           setFotos(photoMap);
           setErrorDatos('');
         } else urls.forEach((url) => URL.revokeObjectURL(url));
-      } catch (error) { if (active) setErrorDatos(error.message); }
+      } catch (error) { if (active) setErrorDatos(friendlyError(error)); }
     })();
     return () => { active = false; };
   }, [items]);
@@ -456,7 +543,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     const idItem = RESPONSE_IDS.get(amb + '::' + codigo);
     getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, nota, catalogVersion: version })
       .then(() => setErrorDatos(''))
-      .catch((error) => setErrorDatos(error.message));
+      .catch((error) => setErrorDatos(friendlyError(error)));
   };
   const saveNote = (codigo, nota) => {
     setNotas((previous) => ({ ...previous, [codigo]: nota }));
@@ -475,7 +562,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     try {
       await (await getInspectionStore()).saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: r[codigo] || null, nota: notas[codigo] || '', detalles: nextDetails, catalogVersion });
       setErrorDatos('');
-    } catch (error) { setErrorDatos(error.message); }
+    } catch (error) { setErrorDatos(friendlyError(error)); }
   };
   const saveCorrectiveAction = async (codigo, idItem) => {
     const descripcion = String(borradoresAcciones[codigo] || '').trim();
@@ -491,11 +578,12 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
       setAccionesCorrectivas((previous) => ({ ...previous, [codigo]: updated.accionesCorrectivas }));
       setBorradoresAcciones((previous) => ({ ...previous, [codigo]: '' }));
       setErrorDatos('');
-    } catch (error) { setErrorDatos(error.message); }
+    } catch (error) { setErrorDatos(friendlyError(error)); }
   };
   const setResp = (codigo, val) => {
     if ((accionesCorrectivas[codigo] || []).length) { setErrorDatos('La respuesta original está protegida porque ya tiene una acción correctiva registrada.'); return; }
     const item = items.find((entry) => entry.c === codigo);
+    try { navigator.vibrate?.(12); } catch { /* sin vibración */ }
     if (val === 'No' && r[codigo] !== 'No' && item?.cci) setCciAlert(item);
     setRespuestas((prev) => {
       const values = { ...(prev[ambiente] || {}) };
@@ -506,14 +594,14 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     });
     const answer = r[codigo] === val ? null : val;
     const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
-    getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, respuestaRegistradaEn: answer ? new Date().toISOString() : null, nota: notas[codigo] || '', detalles: detalles[codigo] || {}, catalogVersion }).catch((error) => setErrorDatos(error.message));
+    getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, respuestaRegistradaEn: answer ? new Date().toISOString() : null, nota: notas[codigo] || '', detalles: detalles[codigo] || {}, catalogVersion }).catch((error) => setErrorDatos(friendlyError(error)));
   };
   const saveBulk = (changed, respuesta) => {
     const registradaEn = respuesta ? new Date().toISOString() : null;
     const store = getInspectionStore();
     Promise.all(changed.map((codigo) => store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem: RESPONSE_IDS.get(ambiente + '::' + codigo), respuesta, respuestaRegistradaEn: registradaEn, nota: notas[codigo] || '', detalles: detalles[codigo] || {}, catalogVersion })))
       .then(() => setErrorDatos(''))
-      .catch((error) => setErrorDatos(error.message));
+      .catch((error) => setErrorDatos(friendlyError(error)));
   };
   const markEnvironmentMissing = () => {
     if (!bulkArmed) { setBulkArmed(true); setTimeout(() => setBulkArmed(false), 4500); return; }
@@ -535,6 +623,8 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     saveBulk(changed, null);
   };
   const pendingCount = codes.filter((codigo) => r[codigo] === undefined).length;
+  const answeredCount = codes.length - pendingCount;
+  const nextAmbiente = AMBIENTES[AMBIENTES.indexOf(ambiente) + 1] || null;
   const addPhoto = async (event, codigo, idItem) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -544,7 +634,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
       const previewUrl = URL.createObjectURL(photo.blob); previewUrls.current.push(previewUrl);
       setFotos((previous) => ({ ...previous, [codigo]: [...(previous[codigo] || []), { ...photo, previewUrl }] }));
       setErrorDatos('');
-    } catch (error) { setErrorDatos(error.message); }
+    } catch (error) { setErrorDatos(friendlyError(error)); }
   };
   const deletePhoto = async (codigo, photo) => {
     try {
@@ -552,12 +642,12 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
       URL.revokeObjectURL(photo.previewUrl);
       previewUrls.current = previewUrls.current.filter((url) => url !== photo.previewUrl);
       setFotos((previous) => ({ ...previous, [codigo]: (previous[codigo] || []).filter((entry) => entry.id !== photo.id) }));
-    } catch (error) { setErrorDatos(error.message); }
+    } catch (error) { setErrorDatos(friendlyError(error)); }
   };
   return (
     <div>
-      <TopBar title={ambiente} onBack={onBack} />
-      <div style={{ padding: '10px 16px 100px' }}>
+      <TopBar title={ambiente} onBack={onBack} subtitle={`${answeredCount}/${codes.length} respondidos`} progress={codes.length ? answeredCount / codes.length : 0} />
+      <div style={{ padding: '10px 16px 24px' }}>
         {errorDatos && <div role="alert" style={{ fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 }}>{errorDatos}</div>}
         <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 12 }}>
           {allNotApplicable(r, codes) ? (
@@ -586,21 +676,32 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
               </div>
               {guidance?.kind === 'lighting' && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 }}>{guidance.message}</div>}
               {guidance?.kind === 'plants' && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 }}>{guidance.message}</div>}
-              {guidance?.kind === 'smoke' && <div style={{ background: '#F2F5F7', borderRadius: 9, padding: 10, marginTop: 9 }}>
+               <div style={{ fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 }}>¿Se observa este peligro?</div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                {OPCIONES.map((op) => {
+                  const active = val === op.value; const tone = op.value === 'Sí' ? GREEN : op.value === 'No' ? RED : MUTE; const bg = op.value === 'Sí' ? GREEN_BG : op.value === 'No' ? RED_BG : '#EEECE4'; const activeTone = active ? tone : INK;
+                  return <button key={op.value} disabled={actions.length > 0} onClick={() => setResp(it.c, op.value)} aria-pressed={active} style={{ flex: 1, minHeight: 52, padding: '8px 4px', borderRadius: 10, lineHeight: 1.2, cursor: actions.length ? 'not-allowed' : 'pointer', opacity: actions.length ? 0.65 : 1, border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: activeTone, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 }}>{active ? '✓ ' : ''}{op.label}</button>;
+                })}
+              </div>
+              {actions.length > 0 && <div style={{ marginTop: 9, padding: 9, background: GREEN_BG, borderRadius: 8, fontFamily: FONT_UI, fontSize: 12, color: INK }}><strong>Hallazgo original conservado: Hay peligro (No).</strong>{actions.map((action) => <div key={action.id} style={{ marginTop: 6 }}><div>Acción: {action.descripcion}</div><div style={{ color: MUTE }}>Registrada {new Date(action.fechaHora).toLocaleString('es-AR')} · Catálogo {action.catalogVersion || 'sin versión registrada'}{action.hallazgoOriginal.nota && <> · Nota original: {action.hallazgoOriginal.nota}</>}</div></div>)}</div>}
+              {(() => {
+                const open = abiertos[it.c] ?? val === 'No';
+                const extras = [itemPhotos.length ? `📷 ${itemPhotos.length}` : '', notas[it.c] ? '📝' : '', actions.length ? '✔ acción' : ''].filter(Boolean).join(' · ');
+                return (
+                  <>
+                    <button onClick={() => setAbiertos((previous) => ({ ...previous, [it.c]: !open }))} aria-expanded={open} style={{ marginTop: 10, width: '100%', minHeight: 44, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: `1px dashed ${LINE}`, borderRadius: 10, padding: '8px 12px', color: INK, fontFamily: FONT_UI, fontSize: 14, cursor: 'pointer' }}>
+                      <span>{guidance?.kind === 'smoke' ? 'Detector, nota y fotos' : 'Nota, fotos y acciones'}{extras ? <span style={{ color: MUTE }}> · {extras}</span> : null}</span>
+                      <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+                    </button>
+                    {open && (
+                      <div>
+              {guidance?.kind === 'smoke' && <div style={{ background: PAPER, borderRadius: 9, padding: 10, marginTop: 9 }}>
                 <div style={{ fontFamily: FONT_UI, fontSize: 12, color: INK, marginBottom: 6 }}>Registro descriptivo del detector (no cambia la respuesta ni el ICS).</div>
                 <label style={lbl}>Existencia</label><select value={itemDetails.presencia || ''} onChange={(event) => saveDetail(it.c, 'presencia', event.target.value)} style={inp}><option value="">Sin verificar</option><option value="presente">Presente</option><option value="ausente">Ausente</option></select>
                 <label style={lbl}>Estado</label><select value={itemDetails.estado || ''} onChange={(event) => saveDetail(it.c, 'estado', event.target.value)} style={inp}><option value="">Sin verificar</option><option value="en-servicio">En servicio</option><option value="fuera-de-servicio">Fuera de servicio</option></select>
                 <label style={lbl}>Funcionamiento</label><select value={itemDetails.funcionamiento || ''} onChange={(event) => saveDetail(it.c, 'funcionamiento', event.target.value)} style={inp}><option value="">Sin verificar</option><option value="funciona">Probado: funciona</option><option value="no-funciona">Probado: no funciona</option><option value="no-probado">No probado</option></select>
-                {recommendation && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: INK, background: '#FFF8E8', padding: 9, borderRadius: 7, marginTop: 8 }}><strong>{recommendation.titulo}</strong><div style={{ marginTop: 4 }}>{recommendation.prioridad}</div><div style={{ marginTop: 4 }}>{recommendation.alternativa}</div><div style={{ marginTop: 4, color: MUTE }}>{recommendation.normativa}</div><label style={{ ...lbl, marginTop: 8 }}>Alternativa acorde al presupuesto del hogar (opcional)</label><textarea value={itemDetails.alternativaEconomica || ''} onChange={(event) => saveDetail(it.c, 'alternativaEconomica', event.target.value)} rows={2} placeholder="Acuerdo o próximo paso factible" style={{ ...inp, resize: 'vertical' }} /></div>}
+                {recommendation && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: INK, background: AMBER_BG, padding: 9, borderRadius: 7, marginTop: 8 }}><strong>{recommendation.titulo}</strong><div style={{ marginTop: 4 }}>{recommendation.prioridad}</div><div style={{ marginTop: 4 }}>{recommendation.alternativa}</div><div style={{ marginTop: 4, color: MUTE }}>{recommendation.normativa}</div><label style={{ ...lbl, marginTop: 8 }}>Alternativa acorde al presupuesto del hogar (opcional)</label><textarea value={itemDetails.alternativaEconomica || ''} onChange={(event) => saveDetail(it.c, 'alternativaEconomica', event.target.value)} rows={2} placeholder="Acuerdo o próximo paso factible" style={{ ...inp, resize: 'vertical' }} /></div>}
               </div>}
-              <div style={{ fontFamily: FONT_UI, fontSize: 12, fontWeight: 600, color: MUTE, marginTop: 10 }}>¿Se observa este peligro?</div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                {OPCIONES.map((op) => {
-                  const active = val === op.value; const tone = op.value === 'Sí' ? GREEN : op.value === 'No' ? RED : MUTE; const bg = op.value === 'Sí' ? GREEN_BG : op.value === 'No' ? RED_BG : '#EEECE4';
-                  return <button key={op.value} disabled={actions.length > 0} onClick={() => setResp(it.c, op.value)} style={{ flex: 1, padding: '9px 4px', borderRadius: 9, cursor: actions.length ? 'not-allowed' : 'pointer', opacity: actions.length ? 0.65 : 1, border: active ? `2px solid ${tone}` : `1px solid ${LINE}`, background: active ? bg : CARD, color: active ? tone : MUTE, fontFamily: FONT_UI, fontWeight: 700, fontSize: 13 }}>{op.label}</button>;
-                })}
-              </div>
-              {actions.length > 0 && <div style={{ marginTop: 9, padding: 9, background: GREEN_BG, borderRadius: 8, fontFamily: FONT_UI, fontSize: 12, color: INK }}><strong>Hallazgo original conservado: Hay peligro (No).</strong>{actions.map((action) => <div key={action.id} style={{ marginTop: 6 }}><div>Acción: {action.descripcion}</div><div style={{ color: MUTE }}>Registrada {new Date(action.fechaHora).toLocaleString()} · Catálogo {action.catalogVersion || 'sin versión registrada'}{action.hallazgoOriginal.nota && <> · Nota original: {action.hallazgoOriginal.nota}</>}</div></div>)}</div>}
               {val === 'No' && <div style={{ marginTop: 10, padding: 10, border: `1px solid ${LINE}`, borderRadius: 9 }}><label style={lbl}>Acción correctiva realizada durante la inspección (opcional)</label><textarea value={borradoresAcciones[it.c] || ''} onChange={(event) => setBorradoresAcciones((previous) => ({ ...previous, [it.c]: event.target.value }))} rows={2} placeholder="Qué hizo el inspector para corregir o reducir el peligro" style={{ ...inp, resize: 'vertical' }} /><button disabled={!String(borradoresAcciones[it.c] || '').trim()} onClick={() => saveCorrectiveAction(it.c, it.id)} style={{ ...btnGhost, marginTop: 6, opacity: String(borradoresAcciones[it.c] || '').trim() ? 1 : 0.55 }}>Registrar acción sin borrar el hallazgo</button></div>}
               <label style={{ ...lbl, marginTop: 12 }}>Nota (opcional)</label>
               <textarea value={notas[it.c] || ''} onChange={(event) => saveNote(it.c, event.target.value)} rows={2} placeholder="Observación del ítem" style={{ ...inp, resize: 'vertical' }} />
@@ -609,11 +710,17 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
                 <label style={{ ...btnGhost, display: 'block', textAlign: 'center', cursor: 'pointer' }}>📷 Cámara<input type="file" accept="image/*" capture="environment" onChange={(event) => addPhoto(event, it.c, it.id)} style={{ display: 'none' }} /></label>
                 <label style={{ ...btnGhost, display: 'block', textAlign: 'center', cursor: 'pointer' }}>🖼 Galería<input type="file" accept="image/*" onChange={(event) => addPhoto(event, it.c, it.id)} style={{ display: 'none' }} /></label>
               </div>
-              <div style={{ fontFamily: FONT_UI, fontSize: 11, color: MUTE, marginTop: 5 }}>Evitá caras, número de casa y documentos.</div>
-              {itemPhotos.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>{itemPhotos.map((photo) => <div key={photo.id} style={{ width: 92 }}><img src={photo.previewUrl} alt="Evidencia del ítem" style={{ width: 92, height: 76, borderRadius: 8, objectFit: 'cover' }} /><button onClick={() => deletePhoto(it.c, photo)} style={{ ...btnGhost, width: '100%', padding: 5, fontSize: 11 }}>Borrar</button><div style={{ fontSize: 9, color: MUTE }}>{new Date(photo.fechaHora).toLocaleString()}</div></div>)}</div>}
+              <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 5 }}>Evitá caras, número de casa y documentos.</div>
+              {itemPhotos.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>{itemPhotos.map((photo) => <div key={photo.id} style={{ width: 92 }}><img src={photo.previewUrl} alt="Evidencia del ítem" style={{ width: 92, height: 76, borderRadius: 8, objectFit: 'cover' }} /><button onClick={() => deletePhoto(it.c, photo)} aria-label="Borrar foto" style={{ ...btnGhost, width: '100%', minHeight: 40, padding: 5, fontSize: 13 }}>Borrar</button><div style={{ fontSize: 12, color: MUTE }}>{new Date(photo.fechaHora).toLocaleString('es-AR')}</div></div>)}</div>}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           );
         })}
+        {nextAmbiente && <button onClick={() => onNext(nextAmbiente)} style={{ ...btnPrimary, width: '100%', marginBottom: 12 }}>Siguiente ambiente: {nextAmbiente} ›</button>}
         <div style={{ padding: 12, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.45 }}>
           ¿Viste un peligro que no está en esta lista? Anotalo en la <strong>nota libre de los datos de la visita</strong> (pantalla de inicio), indicando el ambiente. Los ítems de «otro peligro» con su propia clasificación llegan en la v2. Si es una condición crítica, avisá a los ocupantes en el momento.
         </div>
@@ -624,7 +731,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
             <div id="cci-title" style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, color: RED_DARK }}>⚠ Condición Crítica Inmediata</div>
             <div style={{ fontFamily: FONT_UI, fontSize: 15, color: INK, marginTop: 10, lineHeight: 1.45 }}>{cciAlert.t}</div>
             <div style={{ fontFamily: FONT_UI, fontSize: 15, color: INK, marginTop: 10, lineHeight: 1.45 }}><strong>Advertí ahora a los ocupantes.</strong> No esperes al informe. El ambiente y la vivienda quedan en estado Crítico.</div>
-            <button autoFocus onClick={() => setCciAlert(null)} style={{ ...btnPrimary, width: '100%', marginTop: 16, background: RED }}>Entendido</button>
+            <button autoFocus onClick={() => setCciAlert(null)} style={{ ...btnPrimary, width: '100%', marginTop: 16, background: SOLID_RED }}>Entendido</button>
           </div>
         </div>
       )}
@@ -649,7 +756,7 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
   const globalStatus = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: globalCCI });
   const globalTone = STATUS_TONES[globalStatus.riskStatus] || 'mute';
   const globalLabel = globalStatus.riskStatus === 'SIN_DATOS' ? 'Sin datos aún' : STATUS_LABELS[globalStatus.riskStatus];
-  const bg = { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[globalTone];
+  const bg = { red: SOLID_RED, amber: SOLID_AMBER, green: SOLID_GREEN, mute: SOLID_MUTE }[globalTone];
   return (
     <div>
       <TopBar title="Resumen de la vivienda" onBack={onBack} />
@@ -657,7 +764,7 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
         <div style={{ background: bg, borderRadius: 14, padding: 18, color: '#fff', marginBottom: 16 }}>
           <div style={{ fontFamily: FONT_MONO, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', opacity: 0.85 }}>Estado general</div>
           <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, marginTop: 2 }}>{globalLabel}</div>
-          <div style={{ marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, lineHeight: 1.7 }}>Evaluadas {globalStatus.evaluadas}/{globalStatus.aplicables} · N/C {globalStatus.noAplicables} · N/O {globalStatus.noObservadas} · Pendientes {globalStatus.pendientes}</div>
+          <div style={{ marginTop: 8, fontFamily: FONT_MONO, fontSize: 12, lineHeight: 1.7 }}>Evaluadas {globalStatus.evaluadas}/{globalStatus.aplicables} · No aplica {globalStatus.noAplicables} · No vistos {globalStatus.noObservadas} · Pendientes {globalStatus.pendientes}</div>
           {globalStatus.completionStatus !== 'COMPLETO' && globalStatus.completionStatus !== 'SIN_ITEMS_APLICABLES' && <div style={{ marginTop: 8, fontFamily: FONT_UI, fontSize: 13, fontWeight: 700 }}>Evaluación: {globalStatus.completionLabel}</div>}
           {globalCCI && <div style={{ fontFamily: FONT_UI, fontSize: 13, marginTop: 6, opacity: 0.95 }}>Hay al menos un hallazgo con Condición Crítica Inmediata — reportalo de inmediato, no esperes al informe.</div>}
         </div>
@@ -671,7 +778,7 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
         )}
 
         {rows.map((r) => (
-          <div key={r.a} onClick={() => onOpenAmbiente(r.a)} style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer' }}>
+          <button key={r.a} onClick={() => onOpenAmbiente(r.a)} style={{ display: 'block', width: '100%', textAlign: 'left', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer', color: INK }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, color: INK }}>{r.a}</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
@@ -679,15 +786,15 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants
                 <Chip tone={r.completionTone}>{r.completionLabel}</Chip>
               </div>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 8, fontFamily: FONT_MONO, fontSize: 11.5, color: MUTE }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 8, fontFamily: FONT_MONO, fontSize: 12, color: MUTE }}>
               <span>Evaluadas {r.evaluadas}/{r.aplicables}</span>
-              <span>N/C {r.noAplicables}</span>
-              <span>N/O {r.noObservadas}</span>
+              <span>No aplica {r.noAplicables}</span>
+              <span>No vistos {r.noObservadas}</span>
               <span>Pendientes {r.pendientes}</span>
               <span>{r.noCount} hay peligro</span>
               {!r.anyCCI && <span>ICS real: {r.ics.toFixed(1)}</span>}
             </div>
-          </div>
+          </button>
         ))}
 
         <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>
@@ -758,6 +865,7 @@ export default function CasaSeguraApp() {
 }
 
 function CasaSeguraAppInner() {
+  const pwa = usePwaUpdate();
   const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen
   const [ambienteActivo, setAmbienteActivo] = useState(null);
   const [navigationStack, setNavigationStack] = useState([{ screen: 'home', ambiente: null }]);
@@ -789,7 +897,7 @@ function CasaSeguraAppInner() {
         if (savedVisit) visitData = { ...visitData, ...savedVisit, startedAt: savedVisit.startedAt || visitData.startedAt };
         else await store.saveVisit(visitData);
         if (savedVisit && !savedVisit.id) await store.saveVisit(visitData);
-      } catch (error) { setErrorDatos(error.message); }
+      } catch (error) { setErrorDatos(friendlyError(error)); }
       const restoredStack = normalizeNavigationStack(navigation, AMBIENTES);
       const restoredRoute = restoredStack[restoredStack.length - 1];
       restoreAppHistory(window.history, restoredStack);
@@ -828,7 +936,7 @@ function CasaSeguraAppInner() {
   useEffect(() => {
     if (!loaded || !visita) return;
     clearTimeout(visitTimer.current);
-    visitTimer.current = setTimeout(() => getInspectionStore().saveVisit(visita).catch((error) => setErrorDatos(error.message)), 300);
+    visitTimer.current = setTimeout(() => getInspectionStore().saveVisit(visita).catch((error) => setErrorDatos(friendlyError(error))), 300);
     return () => clearTimeout(visitTimer.current);
   }, [visita, loaded]);
   const navigate = (nextScreen, ambiente = null) => {
@@ -836,6 +944,20 @@ function CasaSeguraAppInner() {
     setNavigationStack(nextStack); setScreen(nextScreen); setAmbienteActivo(ambiente);
     saveJSON('cs-navigation', { stack: nextStack });
   };
+  // Pestañas de la barra inferior: cada una arranca desde Inicio, como en una app nativa.
+  const goTab = (tabScreen) => {
+    const nextStack = tabScreen === 'home' ? [{ screen: 'home', ambiente: null }] : [{ screen: 'home', ambiente: null }, { screen: tabScreen, ambiente: null }];
+    restoreAppHistory(window.history, nextStack);
+    setNavigationStack(nextStack); setScreen(tabScreen); setAmbienteActivo(null);
+    saveJSON('cs-navigation', { stack: nextStack });
+  };
+  // «Siguiente ambiente» reemplaza el ambiente actual: Atrás vuelve a la lista, no al ambiente anterior.
+  const goNextEnvironment = (ambiente) => {
+    const nextStack = replaceAppRoute(window.history, navigationStack, { screen: 'checklist', ambiente });
+    setNavigationStack(nextStack); setAmbienteActivo(ambiente);
+    saveJSON('cs-navigation', { stack: nextStack });
+  };
+  useEffect(() => { window.scrollTo(0, 0); }, [screen, ambienteActivo]);
   const backTo = (fallbackScreen) => {
     if (hasAppHistoryBack(window.history)) window.history.back();
     else navigate(fallbackScreen);
@@ -853,7 +975,7 @@ function CasaSeguraAppInner() {
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       setErrorDatos('');
-    } catch (error) { setErrorDatos('No se pudo descargar la copia: ' + error.message); }
+    } catch (error) { setErrorDatos('No se pudo descargar la copia: ' + friendlyError(error)); }
   };
   const acceptNotice = () => {
     saveJSON(NOTICE_KEY, { version: NOTICE_VERSION, aceptadoEn: new Date().toISOString() });
@@ -873,16 +995,17 @@ function CasaSeguraAppInner() {
     const freshVisit = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
     for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion']) window.localStorage.removeItem(key);
     try { const store = getInspectionStore(); await store.clearAll(); await store.saveVisit(freshVisit); setErrorDatos(''); }
-    catch (error) { setErrorDatos(`No se pudieron borrar todos los datos locales: ${error.message}`); }
+    catch (error) { setErrorDatos(`No se pudieron borrar todos los datos locales: ${friendlyError(error)}`); }
     restoreAppHistory(window.history, homeStack);
     setNavigationStack(homeStack); setScreen('home'); setAmbienteActivo(null);
     setOcupantes([]); setRespuestas({}); setCatalogVersion(CATALOG.metadata.catalogVersion); setVisita(freshVisit); setLoaded(true);
   };
 
-  const shell = { fontFamily: FONT_UI, background: PAPER, minHeight: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 18, overflow: 'hidden', border: `1px solid ${LINE}` };
-  if (!noticeAccepted) return <div style={shell}><AvisoInicial onAccept={acceptNotice} /></div>;
+  const shell = { fontFamily: FONT_UI, background: PAPER, color: INK };
+  if (!noticeAccepted) return <div className="cs-shell" style={shell}><AvisoInicial onAccept={acceptNotice} /></div>;
+  if (!loaded) return <div className="cs-shell" style={{ ...shell, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div role="status" style={{ fontFamily: FONT_UI, color: MUTE, fontSize: 16 }}>Cargando la inspección…</div></div>;
   return (
-    <div style={shell}>
+    <div className="cs-shell cs-with-nav" style={shell}>
       {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onExport={exportCase} storagePersisted={storagePersisted} />}
       {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
       {screen === 'lista' && (
@@ -890,20 +1013,26 @@ function CasaSeguraAppInner() {
           onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
-        <ChecklistAmbiente ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} visita={visita}
-          onBack={() => backTo('lista')} />
+        <ChecklistAmbiente key={ambienteActivo} ambiente={ambienteActivo} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} visita={visita}
+          onBack={() => backTo('lista')} onNext={goNextEnvironment} />
       )}
       {screen === 'resumen' && (
         <Resumen respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpenAmbiente={(a) => navigate('checklist', a)} />
       )}
       {screen === 'home' && (
-        <div style={{ padding: '0 16px 20px' }}>
-          <button onClick={reset} style={{ ...btnGhost, width: '100%', color: RED_DARK, borderColor: RED }}>{resetArmed ? 'Tocá de nuevo para confirmar el borrado' : 'Reiniciar caso'}</button>
-        </div>
-      )}    <div role="contentinfo" style={{ padding: '8px 10px', textAlign: 'center', fontFamily: FONT_MONO, fontSize: 9, color: MUTE, background: CARD, borderTop: `1px solid ${LINE}` }}>
-      {COPYRIGHT}
-    </div>
+        <details style={{ margin: '0 16px 16px', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: '4px 14px' }}>
+          <summary style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK, padding: '12px 0', cursor: 'pointer', minHeight: 24 }}>Ajustes y datos</summary>
+          <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.5 }}>Catálogo {catalogVersion} · BC-ICS {CATALOG.metadata.bcics} · MV {CATALOG.metadata.mv}</div>
+          <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.5, marginTop: 10 }}>Reiniciar borra ocupantes, respuestas, notas y fotos de este dispositivo. Descargá una copia antes.</div>
+          <button onClick={reset} style={{ ...btnGhost, width: '100%', margin: '10px 0 12px', color: RED_DARK, borderColor: RED }}>{resetArmed ? 'Tocá de nuevo para confirmar el borrado' : 'Reiniciar caso'}</button>
+        </details>
+      )}
+      <footer style={{ padding: '10px 12px', textAlign: 'center', fontFamily: FONT_UI, fontSize: 12, color: MUTE }}>
+        {COPYRIGHT}
+      </footer>
+      <BottomNav current={screen === 'checklist' ? 'lista' : screen} onSelect={goTab} />
+      {pwa.updateReady && <UpdateBanner onUpdate={() => { clearTimeout(saveTimer.current); saveJSON('cs-ocupantes', ocupantes); saveJSON('cs-respuestas', respuestas); saveJSON('cs-navigation', { stack: navigationStack }); pwa.applyUpdate(); }} onDismiss={pwa.dismiss} />}
     </div>
   );
 }
