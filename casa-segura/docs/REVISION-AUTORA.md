@@ -73,8 +73,9 @@ Ese archivo funciona completo, pero no se instala ni anda sin señal (los navega
 
 ### Inicio, ambientes e informe
 - **Dos formas de trabajar:** al empezar, Inicio pregunta «¿Cómo querés hacer la inspección?».
-  - **Inspección asistida:** la app te lleva en 5 pasos (ocupantes → ambientes de la casa → recorrido → resumen → informe). Una barra abajo muestra el paso, el **porcentaje de avance y cuánto falta**, y el botón para seguir. La × de la barra pasa a modo manual.
+  - **Inspección asistida:** 3 pasos (ocupantes → ambientes → informe). Elegís **un ambiente** y lo respondés; al completarlo, la app pregunta **«¿Seguís con otro ambiente o terminás?»**. Podés hacer uno solo o varios. Una barra abajo muestra el **porcentaje de avance y cuánto falta**. La × de la barra pasa a modo manual.
   - **Elegir manualmente:** vas a cada sección cuando quieras, como antes.
+  - El **informe muestra solo los ambientes inspeccionados** y aclara cuáles no se recorrieron en la visita.
 - **Inicio más directo:** un botón grande indica el próximo paso («Empezar: cargar ocupantes», «Continuar: Cocina»…). Los datos de la visita quedan plegados.
 - **Referencia del caso** (en Datos de la visita): un nombre corto sin datos personales, por ejemplo «Caso 012 — Barrio Norte». Aparece en el informe y en el nombre del PDF.
 - **Elegir los ambientes de la vivienda:** en Ambientes → «Elegir», destildás los que no existen y la lista se acorta. Marca «No aplica» solo en lo que estaba sin responder (nunca borra un «Hay peligro»), y se deshace volviendo a tildar.
@@ -104,6 +105,7 @@ Marcá cada punto cuando lo revises.
 
 ### 4.3 Prueba en campo (con el caso ficticio `docs/Casa_Segura_Guia_Caso_Ficticio.docx`, nunca con datos reales)
 - [ ] Instalala en el celular, elegí **Inspección asistida** y cargá los ocupantes del caso, incluido uno en silla de ruedas.
+- [ ] Hacé **un solo ambiente**, terminá y revisá el informe; después probá «Sumar un ambiente».
 - [ ] En Ambientes → «Elegir», destildá los que no existen en esa casa.
 - [ ] Recorré dos o tres ambientes con «Siguiente ambiente». Marcá un ítem CCI y verificá la alerta.
 - [ ] Sacá una foto desde un ítem y escribí una observación.

@@ -38,9 +38,11 @@ Sin cambios de metodología ni de cálculo.
 - **Vercel sin configuración:** `vercel.json` pasa a la raíz del repositorio; al importar el proyecto no hay que cambiar ninguna opción.
 
 ### Inspección asistida
-- Al empezar, Inicio ofrece **«Inspección asistida»** (la app guía en 5 pasos: ocupantes → ambientes de la casa → recorrido → resumen → informe) o **«Elegir manualmente»** (cada sección cuando se quiera). Se puede cambiar de modo en cualquier momento; queda guardado en el dispositivo y se reinicia con «Reiniciar caso».
-- En modo asistido, una barra sobre el menú inferior indica el paso, el **porcentaje de avance y cuánto falta** (ocupantes 10 %, ambientes 10 %, recorrido 60 % según ítems respondidos, resumen 10 %, informe 10 %) y ofrece el botón del paso siguiente. En Inicio se ve la barra de avance y los 5 pasos.
-- Lógica en `app/guided.mjs` (función pura, con pruebas). No cambia respuestas ni el cálculo del ICS.
+- Al empezar, Inicio ofrece **«Inspección asistida»** o **«Elegir manualmente»** (cada sección cuando se quiera). Se puede cambiar de modo en cualquier momento; queda guardado en el dispositivo y se reinicia con «Reiniciar caso».
+- La asistida tiene 3 pasos: **ocupantes → ambientes → informe**. No hace falta recorrer toda la vivienda: se elige un ambiente y, al completarlo, la app pregunta **«¿Seguís con otro ambiente o terminás?»** («Otro ambiente» / «Terminar → informe»). Desde el informe se puede «Sumar un ambiente».
+- Una barra sobre el menú inferior muestra el paso, el **porcentaje de avance y cuánto falta** (ocupantes 10 %, ambientes 70 % según los ítems respondidos de los ambientes elegidos, informe 20 %) y el botón del paso siguiente.
+- **El informe cubre solo los ambientes inspeccionados** (uno o varios) y lista aparte los «no inspeccionados en esta visita», con la aclaración de que el resultado no corresponde a toda la vivienda. El estado de la vivienda del motor ya ignoraba los ambientes sin respuestas: el cálculo no cambia.
+- Lógica en `app/guided.mjs` (función pura, con pruebas).
 
 ## v2.6 (piloto)
 - Etiquetas de respuesta centradas en peligro y posibilidad de deshacer respuestas.
