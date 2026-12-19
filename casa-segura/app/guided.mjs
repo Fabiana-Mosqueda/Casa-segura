@@ -1,46 +1,57 @@
 /**
  * Inspección asistida: decide en qué paso está la persona y adónde llevarla.
  * Función pura (sin pantalla) para poder probarla. No cambia respuestas ni el cálculo del ICS.
+ *
+ * Flujo: ocupantes → ambientes (se elige uno; al completarlo, la persona decide si sigue con
+ * otro o termina) → informe. No hace falta recorrer toda la vivienda.
  */
 export const GUIDED_STEPS = [
   { key: 'ocupantes', title: 'Ocupantes', hint: 'Cargá quiénes viven en la casa: el índice depende de su vulnerabilidad.' },
-  { key: 'ambientes', title: 'Ambientes de la casa', hint: 'Destildá los ambientes que no existen y confirmá.' },
-  { key: 'recorrido', title: 'Recorrido', hint: 'Respondé el checklist ambiente por ambiente.' },
-  { key: 'resumen', title: 'Resumen', hint: 'Revisá el resultado por ambiente y los avisos.' },
+  { key: 'recorrido', title: 'Ambientes', hint: 'Elegí un ambiente y respondé su checklist. Podés hacer uno solo o varios.' },
   { key: 'informe', title: 'Informe', hint: 'Generá el PDF para entregar.' },
 ];
 
 /** Peso de cada paso en la barra de avance (suman 100). */
-export const STEP_WEIGHTS = { ocupantes: 10, ambientes: 10, recorrido: 60, resumen: 10, informe: 10 };
+export const STEP_WEIGHTS = { ocupantes: 10, recorrido: 70, informe: 20 };
 
 /**
  * @param {object} input
  * @param {number} input.occupantCount
  * @param {boolean} input.occupantsValid
- * @param {{ambientesConfirmados?: boolean, resumenVisto?: boolean, informeVisto?: boolean}} input.guide
+ * @param {{recorridoTerminado?: boolean, informeVisto?: boolean}} input.guide
  * @param {{a: string, total: number, answered: number, missing: boolean}[]} input.environments  en orden de recorrido
  */
 export function guidedState({ occupantCount, occupantsValid, guide = {}, environments = [] }) {
   const present = environments.filter((env) => !env.missing);
-  const pending = present.filter((env) => env.answered < env.total);
+  const started = present.filter((env) => env.answered > 0);
+  const inProgress = started.filter((env) => env.answered < env.total);
+  const completed = started.filter((env) => env.answered >= env.total);
   const done = {
     ocupantes: occupantCount > 0 && occupantsValid,
-    ambientes: Boolean(guide.ambientesConfirmados),
-    recorrido: present.length > 0 && pending.length === 0,
-    resumen: Boolean(guide.resumenVisto),
+    recorrido: Boolean(guide.recorridoTerminado) && started.length > 0,
     informe: Boolean(guide.informeVisto),
   };
   const steps = GUIDED_STEPS.map((step, index) => ({ ...step, number: index + 1, done: done[step.key] }));
   const current = steps.find((step) => !step.done) || null;
-  // Primero el ambiente que quedó a medias; si no, el próximo sin empezar.
-  const nextEnvironment = (pending.find((env) => env.answered > 0) || pending[0])?.a || null;
-  const completedEnvironments = present.length - pending.length;
-  // Avance total (0–100): el recorrido pesa más y avanza con cada ítem respondido.
-  const totalItems = present.reduce((sum, env) => sum + env.total, 0);
-  const answeredItems = present.reduce((sum, env) => sum + Math.min(env.answered, env.total), 0);
-  const recorrido = done.recorrido ? 1 : (done.ambientes && totalItems > 0 ? answeredItems / totalItems : 0);
-  const percent = Math.round(
-    STEP_WEIGHTS.ocupantes * Number(done.ocupantes) + STEP_WEIGHTS.ambientes * Number(done.ambientes)
-    + STEP_WEIGHTS.recorrido * recorrido + STEP_WEIGHTS.resumen * Number(done.resumen) + STEP_WEIGHTS.informe * Number(done.informe));
-  return { steps, current, finished: current === null, nextEnvironment, presentCount: present.length, completedEnvironments, percent, answeredItems, totalItems };
+  // Avance (0–100). En el recorrido cuenta los ítems de los ambientes elegidos; llega al total
+  // recién cuando la persona decide terminar.
+  const startedItems = started.reduce((sum, env) => sum + env.total, 0);
+  const answeredItems = started.reduce((sum, env) => sum + Math.min(env.answered, env.total), 0);
+  const recorrido = done.recorrido ? 1 : (startedItems > 0 ? 0.9 * answeredItems / startedItems : 0);
+  const percent = Math.round(STEP_WEIGHTS.ocupantes * Number(done.ocupantes) + STEP_WEIGHTS.recorrido * recorrido + STEP_WEIGHTS.informe * Number(done.informe));
+  return {
+    steps,
+    current,
+    finished: current === null,
+    percent,
+    /** Ambiente empezado y sin terminar, para retomarlo. */
+    resumeEnvironment: inProgress[0]?.a || null,
+    /** Ambientes que se pueden elegir: existen en la vivienda y no están completos. */
+    availableEnvironments: present.filter((env) => env.answered < env.total).map((env) => env.a),
+    inspectedEnvironments: started.map((env) => env.a),
+    completedEnvironments: completed.map((env) => env.a),
+    canFinish: started.length > 0,
+    answeredItems,
+    startedItems,
+  };
 }
