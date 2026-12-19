@@ -27,6 +27,16 @@ Sin cambios de metodología ni de cálculo: solo pantalla, navegación e instala
 - **App instalable (PWA):** `npm run build` genera además `dist/` para publicar en Vercel: se instala desde el navegador («Agregar a pantalla de inicio»), abre sin barra del navegador y **funciona sin señal** una vez abierta con conexión. Cuando se publica una versión nueva aparece el aviso «Hay una versión nueva» y se actualiza solo si la persona toca «Actualizar». Ícono nuevo en `app/icons/` (se regenera con `node tools/generate_icons.mjs`).
 - **Seguridad de la versión publicada:** política de contenido (CSP) que solo permite código del propio sitio y cabeceras en `vercel.json`. El HTML suelto `app/CasaSeguraApp.html` sigue funcionando con doble clic, pero sin instalación ni modo sin conexión (los navegadores no lo permiten en archivos locales).
 
+### Fase 3 — Inicio, ambientes, informe en PDF y tema (aprobada por la autora; pasa a `main`)
+Sin cambios de metodología ni de cálculo.
+- **Informe en PDF:** pantalla «Informe» con marca Casa Segura®, método ICS de Fabiana Mosqueda y © al pie. Incluye resultado general, ocupantes, resultado por ambiente, peligros en orden de prioridad (CCI primero, después por aporte PB × MV) con observaciones, acciones y fotos, avisos «evaluar en persona», ítems no vistos, guía de lectura y firmas. Las condiciones de salud no se incluyen salvo que se tilde la opción. Se guarda con «Guardar como PDF» del navegador, siempre en colores claros y tamaño A4.
+- **Inicio más directo:** botón principal con el próximo paso; datos de la visita plegados; campo nuevo «Referencia del caso» (sin datos personales).
+- **Elegir ambientes de la vivienda** desde la lista: destildar marca «No aplica» solo lo no respondido (misma regla que «Este ambiente no existe»); los ambientes que no existen quedan agrupados al final y «Siguiente ambiente» los saltea.
+- **«Sin empezar»** (gris) para ambientes sin ninguna respuesta, en lugar de «Incompleto» (ámbar).
+- **Íconos propios (SVG)** en la barra inferior y en Inicio, en lugar de emojis.
+- **Modo oscuro por defecto** con botón sol/luna para pasar a claro; la elección queda guardada en el dispositivo.
+- **Vercel sin configuración:** `vercel.json` pasa a la raíz del repositorio; al importar el proyecto no hay que cambiar ninguna opción.
+
 ## v2.6 (piloto)
 - Etiquetas de respuesta centradas en peligro y posibilidad de deshacer respuestas.
 - ABIERTO no respondido queda fuera de la evaluación; respondido “No” requiere revisión y no suma al ICS.
