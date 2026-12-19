@@ -37,6 +37,11 @@ Sin cambios de metodología ni de cálculo.
 - **Modo oscuro por defecto** con botón sol/luna para pasar a claro; la elección queda guardada en el dispositivo.
 - **Vercel sin configuración:** `vercel.json` pasa a la raíz del repositorio; al importar el proyecto no hay que cambiar ninguna opción.
 
+### Inspección asistida
+- Al empezar, Inicio ofrece **«Inspección asistida»** (la app guía en 5 pasos: ocupantes → ambientes de la casa → recorrido → resumen → informe) o **«Elegir manualmente»** (cada sección cuando se quiera). Se puede cambiar de modo en cualquier momento; queda guardado en el dispositivo y se reinicia con «Reiniciar caso».
+- En modo asistido, una barra sobre el menú inferior indica el paso, el **porcentaje de avance y cuánto falta** (ocupantes 10 %, ambientes 10 %, recorrido 60 % según ítems respondidos, resumen 10 %, informe 10 %) y ofrece el botón del paso siguiente. En Inicio se ve la barra de avance y los 5 pasos.
+- Lógica en `app/guided.mjs` (función pura, con pruebas). No cambia respuestas ni el cálculo del ICS.
+
 ## v2.6 (piloto)
 - Etiquetas de respuesta centradas en peligro y posibilidad de deshacer respuestas.
 - ABIERTO no respondido queda fuera de la evaluación; respondido “No” requiere revisión y no suma al ICS.
