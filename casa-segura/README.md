@@ -8,7 +8,7 @@ Estado: **v2.6 — listo para piloto de campo** (BC-ICS v1 congelada, MV v1.1 au
 - `data/` — exportación de la BC-ICS (`bc_ics.json/.csv`, 671 filas) y de los multiplicadores (`mv.json`). Generada desde el Excel.
 - `app/` — prototipo web móvil (`CasaSeguraApp.jsx` es el código; `CasaSeguraApp.html` el build publicado).
 - `catalog/` y `engine/` — catálogo versionado y motor puro que consume la app.
-- `tools/build_app.mjs` — compila y empaqueta con esbuild la app en un HTML autocontenido (`npm install && npm run build` → `app/CasaSeguraApp.html` y `dist/`).
+- `tools/build_app.mjs` — compila la app con esbuild (`npm install && npm run build`). Genera `app/CasaSeguraApp.html` (archivo único, se abre con doble clic) y `dist/` (app instalable que funciona sin conexión, para publicar en https; Vercel la arma solo con `vercel.json`, eligiendo `casa-segura` como carpeta raíz del proyecto).
 - `docs/` — guía con caso ficticio, anexo de riesgo sísmico, metodología y roadmap.
 
 ## Modelo en una línea

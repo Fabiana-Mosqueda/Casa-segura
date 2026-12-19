@@ -19,6 +19,14 @@ Sin cambios en BC-ICS v1, PB ni CCI. **MV pasa a v1.2** (catálogo 1.1.0) por un
 - Aviso de uso en el primer ingreso (texto en borrador, pendiente de revisión).
 - Build de producción minificado (1,54 MB → 0,5 MB); se quitan `build_app.py`, `tsconfig.json`, `typescript` y la copia `dist/test.html`.
 
+### Fase 2 — uso en el celular e instalación (rama `claude/fase-2-mobile-pwa`, sobre la Fase 1)
+Sin cambios de metodología ni de cálculo: solo pantalla, navegación e instalación.
+- **Diseño para celular:** la cabecera queda fija al desplazarse (antes se perdía), con botón Volver grande y el progreso del ambiente. Barra inferior con Inicio · Ocupantes · Ambientes · Resumen. En tablet o computadora la app se ve como una columna centrada.
+- **Checklist más corto:** cada ítem muestra solo la pregunta y las cuatro respuestas (botones más altos, con ✓ en la elegida). Nota, fotos, detector de humo y acción correctiva quedan en «Nota, fotos y acciones», que se abre solo al marcar «Hay peligro». Botón «Siguiente ambiente» al final.
+- **Lectura:** colores de estado más oscuros para cumplir contraste mínimo (WCAG AA) en sol y en pantalla chica; textos de al menos 12 px; fuentes del sistema (no se descarga nada); modo oscuro revisado. Etiquetas «No aplica» y «No se pudo ver» en lugar de «N/C» y «N/O». Los errores técnicos se muestran en lenguaje común.
+- **App instalable (PWA):** `npm run build` genera además `dist/` para publicar en Vercel: se instala desde el navegador («Agregar a pantalla de inicio»), abre sin barra del navegador y **funciona sin señal** una vez abierta con conexión. Cuando se publica una versión nueva aparece el aviso «Hay una versión nueva» y se actualiza solo si la persona toca «Actualizar». Ícono nuevo en `app/icons/` (se regenera con `node tools/generate_icons.mjs`).
+- **Seguridad de la versión publicada:** política de contenido (CSP) que solo permite código del propio sitio y cabeceras en `vercel.json`. El HTML suelto `app/CasaSeguraApp.html` sigue funcionando con doble clic, pero sin instalación ni modo sin conexión (los navegadores no lo permiten en archivos locales).
+
 ## v2.6 (piloto)
 - Etiquetas de respuesta centradas en peligro y posibilidad de deshacer respuestas.
 - ABIERTO no respondido queda fuera de la evaluación; respondido “No” requiere revisión y no suma al ICS.
