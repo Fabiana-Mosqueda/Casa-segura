@@ -68,7 +68,8 @@ const CONDITION_BINDINGS = [
   { key: 'deficitVisual', label: 'Déficit visual no corregido', factors: ['Déficit visual no corregido'] },
   { key: 'deterioroCognitivo', label: 'Deterioro cognitivo / demencia', factors: ['Deterioro cognitivo', 'Deterioro cognitivo / demencia'] },
   { key: 'epilepsia', label: 'Epilepsia no controlada', factors: ['Epilepsia no controlada'] },
-  { key: 'movilidadReducida', label: 'Movilidad reducida', factors: ['Adulto mayor con movilidad reducida'] },
+  // Movilidad reducida usa el factor de caída de trastorno de la marcha (decisión v2.7) y conserva el de ahogamiento.
+  { key: 'movilidadReducida', label: 'Movilidad reducida (camina con dificultad o con ayuda)', factors: ['Adulto mayor con movilidad reducida', 'Parkinson u otro trastorno de la marcha'] },
   { key: 'sillaRuedas', label: 'Usuario de silla de ruedas (no camina)', factors: ['Usuario de silla de ruedas (no deambula)'] },
   { key: 'ndPica', label: 'Cond. del neurodesarrollo con pica', factors: ['Persona con condición del neurodesarrollo (ND) con conducta de pica'] },
   { key: 'embarazoPrimSegundo', label: 'Embarazada — 1er o 2do trimestre', factors: ['Embarazo (cualquier trimestre) — exposición a CO/gas'] },

@@ -133,3 +133,27 @@ describe('factor sin valor: usuario de silla de ruedas (MV v1.2)', () => {
     expect(result.porAmbiente[fall.ambiente].aportes[0].mv).toBe(2);
   });
 });
+
+describe('movilidad reducida (decisión v2.7)', () => {
+  const realCatalog = {
+    metadata: JSON.parse(readFileSync(new URL('../catalog/metadata.json', import.meta.url), 'utf8')),
+    items: JSON.parse(readFileSync(new URL('../catalog/items.json', import.meta.url), 'utf8')).filter((item) => item.tipo === 'HALLAZGO'),
+    factoresMV: JSON.parse(readFileSync(new URL('../catalog/factores-mv.json', import.meta.url), 'utf8'))
+  };
+  // Mismos factores que la casilla «Movilidad reducida» de la app.
+  const movilidad = ['Adulto mayor con movilidad reducida', 'Parkinson u otro trastorno de la marcha'];
+  const mvFor = (riesgo, occupant) => {
+    const item = realCatalog.items.find((entry) => entry.riesgoPrimario === riesgo && entry.cci === 'No');
+    return calculateICS({ catalog: realCatalog, responses: { [item.id]: 'No' }, occupants: [occupant] }).porAmbiente[item.ambiente].aportes[0].mv;
+  };
+  it('aplica 1.8 en caídas y 1.4 en ahogamiento', () => {
+    expect(mvFor('Caída', { id: 'p', age: 50, factors: movilidad })).toBe(1.8);
+    expect(mvFor('Ahogamiento', { id: 'p', age: 50, factors: movilidad })).toBe(1.4);
+  });
+  it('junto con Parkinson cuenta una sola vez (no activa la combinación)', () => {
+    expect(mvFor('Caída', { id: 'p', age: 50, factors: [...movilidad, 'Parkinson u otro trastorno de la marcha'] })).toBe(1.8);
+  });
+  it('con 75+ años sí combina (dos factores con valor)', () => {
+    expect(mvFor('Caída', { id: 'p', age: 78, factors: movilidad })).toBe(2);
+  });
+});
