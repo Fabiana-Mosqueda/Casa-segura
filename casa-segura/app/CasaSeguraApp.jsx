@@ -2,11 +2,13 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import catalogMetadata from '../catalog/metadata.json';
 import catalogItems from '../catalog/items.json';
 import catalogFactors from '../catalog/factores-mv.json';
-import { calculateICS } from '../engine/ics-engine.mjs';
+import { calculateICS, DEFAULT_THRESHOLDS } from '../engine/ics-engine.mjs';
 import { appStackFromHistoryState, hasAppHistoryBack, normalizeNavigationStack, pushAppRoute, restoreAppHistory } from './navigation.mjs';
 import { createCorrectiveAction, DEFAULT_INSTANCE_ID, getInspectionStore, processPhoto } from './inspection-data.mjs';
 import { guidanceForItem, smokeDetectorRecommendation } from './inspection-guidance.mjs';
 import { summarizeCompletion } from './completion.mjs';
+import { ageGroupLabel, hasAge, initialVisit, invalidOccupants, MAX_AGE, occupantIssues } from './occupants.mjs';
+import { allNotApplicable, clearNotApplicable, markMissingEnvironment } from './environment-bulk.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -22,6 +24,11 @@ const DATA = APP_CATALOG.items.map((item) => ({
 const RESPONSE_IDS = new Map(DATA.map((item) => [item.a + '::' + item.c, item.id]));
 const AMBIENTES = [...new Set(DATA.map((item) => item.a))];
 const COPYRIGHT = '© 2026 Fabiana Mosqueda — Todos los derechos reservados · Ley 11.723';
+const NOTICE_KEY = 'cs-aviso-aceptado';
+const NOTICE_VERSION = 1;
+const STATUS_TONES = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
+const STATUS_LABELS = { SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
+const COMPLETION_TONES = { SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', INCOMPLETO: 'amber', REQUIERE_REVISION: 'amber', COMPLETO: 'green' };
 
 /* ============================================================
    CASA SEGURA® — Inspector de Campo (prototipo)
@@ -104,6 +111,13 @@ function calculateAppInspection(respuestas, ocupantes) {
     })),
   });
 }
+/** Calcula sin romper la pantalla: si hay datos inválidos devuelve el error para mostrarlo. */
+function safeAppInspection(respuestas, ocupantes) {
+  const invalid = invalidOccupants(ocupantes);
+  if (invalid.length) return { error: `Hay datos inválidos en ${invalid.map((p) => p.nombre || 'una persona sin nombre').join(', ')}. Corregilos en Ocupantes para poder calcular.` };
+  try { return { inspection: calculateAppInspection(respuestas, ocupantes) }; }
+  catch (error) { return { error: 'No se pudo calcular el índice: ' + error.message }; }
+}
 function uid() { return Math.random().toString(36).slice(2, 10); }
 
 /* ---------- storage helpers ---------- */
@@ -175,8 +189,17 @@ function BigButton({ children, onClick, sub, icon }) {
   );
 }
 
+function CalcError({ message, onFix }) {
+  return (
+    <div role="alert" style={{ padding: 14, background: RED_BG, color: RED_DARK, borderRadius: 12, fontFamily: FONT_UI, fontSize: 14, lineHeight: 1.45, marginBottom: 12 }}>
+      {message}
+      {onFix && <button onClick={onFix} style={{ ...btnPrimary, display: 'block', width: '100%', marginTop: 10 }}>Ir a Ocupantes</button>}
+    </div>
+  );
+}
+
 /* ================= Home ================= */
-function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos }) {
+function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos, onExport, storagePersisted }) {
   const totalAmb = AMBIENTES.length;
   const iniciados = AMBIENTES.filter((a) => respuestas[a] && Object.keys(respuestas[a]).length > 0).length;
   return (
@@ -201,21 +224,34 @@ function Home({ ocupantes, respuestas, onGo, visita, onVisitChange, errorDatos }
       <BigButton icon="👪" sub={ocupantes.length ? `${ocupantes.length} persona(s) cargada(s)` : 'Empezá por acá'} onClick={() => onGo('ficha')}>Ocupantes de la vivienda</BigButton>
       <BigButton icon="📋" sub="Elegí un ambiente y respondé el checklist" onClick={() => onGo('lista')}>Inspeccionar ambiente</BigButton>
       <BigButton icon="📊" sub="ICS real por ambiente, calculado al toque" onClick={() => onGo('resumen')}>Ver resumen de la vivienda</BigButton>
+      <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 12 }}>
+        <div style={{ fontFamily: FONT_UI, fontWeight: 700, color: INK }}>Copia de seguridad</div>
+        <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, marginTop: 4, lineHeight: 1.45 }}>Los datos se guardan solo en este dispositivo{storagePersisted === false ? ' y el navegador podría borrarlos si falta espacio' : ''}. Descargá una copia al terminar cada visita. El archivo incluye datos de salud y fotos: guardalo en un lugar protegido.</div>
+        <button onClick={onExport} style={{ ...btnGhost, width: '100%', marginTop: 10 }}>Descargar copia del caso</button>
+      </div>
       <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>Prototipo interactivo — simplificación deliberada: asume que todos los ocupantes cargados transitan todos los ambientes. No reemplaza la base de trabajo en Excel (BC-ICS / MV congeladas); es un banco de pruebas rápido para validar la lógica en campo.</div>
     </div>
   );
 }
 /* ================= Ficha de ocupantes ================= */
-function FormPersona({ persona, onSave, onCancel }) {
+function FormPersona({ persona, onSave, onCancel, onDelete }) {
   const [p, setP] = useState(persona || { id: uid(), nombre: '', edad: '', cond: {} });
+  const [issues, setIssues] = useState([]);
+  const [deleteArmed, setDeleteArmed] = useState(false);
   const toggle = (k) => setP((s) => ({ ...s, cond: { ...s.cond, [k]: !s.cond[k] } }));
+  const trySave = () => {
+    const found = occupantIssues(p);
+    setIssues(found);
+    if (!found.length) onSave({ ...p, nombre: p.nombre.trim(), edad: hasAge(p.edad) ? Number(p.edad) : '' });
+  };
   return (
     <div style={{ padding: 16 }}>
-      <label style={lbl}>Nombre</label>
-      <input value={p.nombre} onChange={(e) => setP({ ...p, nombre: e.target.value })}
-        placeholder="Ej: Ana" style={inp} />
-      <label style={lbl}>Edad</label>
-      <input type="number" value={p.edad} onChange={(e) => setP({ ...p, edad: e.target.value === '' ? '' : Number(e.target.value) })}
+      <label style={lbl} htmlFor="persona-nombre">Nombre o alias</label>
+      <input id="persona-nombre" value={p.nombre} onChange={(e) => setP({ ...p, nombre: e.target.value })}
+        placeholder="Ej: Abuela, Persona 1" autoComplete="off" style={inp} />
+      <div style={{ fontFamily: FONT_UI, fontSize: 12, color: MUTE, marginTop: 4 }}>Preferí un alias: el nombre real no hace falta para el cálculo.</div>
+      <label style={lbl} htmlFor="persona-edad">Edad</label>
+      <input id="persona-edad" type="number" inputMode="numeric" min={0} max={MAX_AGE} step={1} value={p.edad} onChange={(e) => setP({ ...p, edad: e.target.value === '' ? '' : Number(e.target.value) })}
         placeholder="Ej: 78" style={inp} />
       <label style={{ ...lbl, marginTop: 16 }}>Condiciones relevantes</label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
@@ -230,10 +266,12 @@ function FormPersona({ persona, onSave, onCancel }) {
           </label>
         ))}
       </div>
+      {issues.length > 0 && <div role="alert" style={{ marginTop: 16, padding: 12, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, fontSize: 14 }}>{issues.map((issue) => <div key={issue}>{issue}</div>)}</div>}
       <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
         <button onClick={onCancel} style={btnGhost}>Cancelar</button>
-        <button onClick={() => p.nombre.trim() && onSave(p)} style={btnPrimary}>Guardar</button>
+        <button onClick={trySave} style={btnPrimary}>Guardar</button>
       </div>
+      {onDelete && <button onClick={() => { if (deleteArmed) onDelete(p.id); else { setDeleteArmed(true); setTimeout(() => setDeleteArmed(false), 4500); } }} style={{ ...btnGhost, width: '100%', marginTop: 12, color: RED_DARK, borderColor: RED }}>{deleteArmed ? 'Tocá de nuevo para eliminar a esta persona' : 'Eliminar persona'}</button>}
     </div>
   );
 }
@@ -251,6 +289,7 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
         <FormPersona
           persona={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
+          onDelete={editing === 'new' ? null : (id) => { setOcupantes((prev) => prev.filter((x) => x.id !== id)); setEditing(null); }}
           onSave={(p) => {
             setOcupantes((prev) => {
               const exists = prev.some((x) => x.id === p.id);
@@ -274,21 +313,20 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
         {ocupantes.map((p) => {
           const activas = CONDICIONES.filter((c) => p.cond && p.cond[c.key]);
           return (
-            <div key={p.id} onClick={() => setEditing(p)} style={{
-              background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer',
+            <button key={p.id} onClick={() => setEditing(p)} style={{
+              display: 'block', width: '100%', textAlign: 'left', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer',
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15.5, color: INK }}>{p.nombre}</div>
-                <div style={{ fontFamily: FONT_MONO, fontSize: 13, color: MUTE }}>{p.edad} años</div>
+                <div style={{ fontFamily: FONT_MONO, fontSize: 13, color: MUTE }}>{hasAge(p.edad) ? `${p.edad} años` : 'edad sin cargar'}</div>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {p.edad < 5 && <Chip tone="amber">niño &lt;5</Chip>}
-                {p.edad >= 75 && <Chip tone="amber">75+</Chip>}
-                {p.edad >= 65 && p.edad < 75 && <Chip tone="amber">65-74</Chip>}
+                {occupantIssues(p).length > 0 && <Chip tone="red">datos a corregir</Chip>}
+                {ageGroupLabel(p.edad) && <Chip tone="amber">{ageGroupLabel(p.edad)}</Chip>}
                 {activas.map((c) => <Chip key={c.key} tone="red">{c.label}</Chip>)}
-                {activas.length === 0 && p.edad >= 5 && p.edad < 65 && <Chip>sin condiciones</Chip>}
+                {activas.length === 0 && !ageGroupLabel(p.edad) && <Chip>sin condiciones</Chip>}
               </div>
-            </div>
+            </button>
           );
         })}
         <button onClick={() => setEditing('new')} style={{ ...btnPrimary, width: '100%', marginTop: 6 }}>+ Agregar persona</button>
@@ -301,26 +339,24 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
 function statusFor(ambiente, inspection) {
   const result = inspection.porAmbiente[ambiente];
   const metrics = summarizeCompletion(result);
-  const riskTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
-  const riskLabels = { SIN_DATOS: 'Sin empezar', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' };
-  const completionTones = { SIN_ITEMS_APLICABLES: 'mute', REQUIERE_VERIFICACION: 'amber', INCOMPLETO: 'amber', REQUIERE_REVISION: 'amber', COMPLETO: 'green' };
   return {
     ...metrics,
     noCount: result.no,
     ics: result.ics,
     anyCCI: result.cciVeto,
-    tone: riskTones[metrics.riskStatus] || 'mute',
-    label: result.cciVeto ? 'CRÍTICO (CCI)' : riskLabels[metrics.riskStatus],
-    completionTone: completionTones[metrics.completionStatus],
+    tone: STATUS_TONES[metrics.riskStatus] || 'mute',
+    label: result.cciVeto ? 'CRÍTICO (CCI)' : STATUS_LABELS[metrics.riskStatus],
+    completionTone: COMPLETION_TONES[metrics.completionStatus],
   };
 }
-function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack }) {
-  const inspection = useMemo(() => calculateAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
+function ListaAmbientes({ respuestas, ocupantes, onOpen, onBack, onFixOccupants }) {
+  const { inspection, error } = useMemo(() => safeAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
   return (
     <div>
       <TopBar title="Elegí un ambiente" onBack={onBack} />
       <div style={{ padding: 16 }}>
-        {AMBIENTES.map((a) => {
+        {error && <CalcError message={error} onFix={onFixOccupants} />}
+        {!error && AMBIENTES.map((a) => {
           const s = statusFor(a, inspection);
           const barColor = { mute: '#D8D5C9', green: GREEN, amber: AMBER, red: RED }[s.tone];
           return (
@@ -369,7 +405,14 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
   const [borradoresAcciones, setBorradoresAcciones] = useState({});
   const [fotos, setFotos] = useState({});
   const [errorDatos, setErrorDatos] = useState('');
+  const [cciAlert, setCciAlert] = useState(null);
+  const [bulkArmed, setBulkArmed] = useState(false);
   const previewUrls = useRef([]);
+  const noteTimers = useRef({});
+  const pendingNotes = useRef({});
+  const noteContext = useRef({ ambiente, catalogVersion });
+  noteContext.current = { ambiente, catalogVersion };
+  const codes = items.map((item) => item.c);
   useEffect(() => () => previewUrls.current.forEach((url) => URL.revokeObjectURL(url)), []);
   useEffect(() => {
     let active = true;
@@ -399,15 +442,28 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     })();
     return () => { active = false; };
   }, [items]);
-  const saveNote = async (codigo, nota) => {
-    setNotas((previous) => ({ ...previous, [codigo]: nota }));
-    const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
-    try {
-      const store = await getInspectionStore();
-      await store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: r[codigo] || null, nota, catalogVersion });
-      setErrorDatos('');
-    } catch (error) { setErrorDatos(error.message); }
+  // Las notas se guardan 500 ms después de la última tecla (y al salir de la pantalla), no en cada tecla.
+  // No se envía la respuesta: el registro conserva la que ya tenía.
+  const flushNote = (codigo) => {
+    if (!Object.hasOwn(pendingNotes.current, codigo)) return;
+    const nota = pendingNotes.current[codigo];
+    delete pendingNotes.current[codigo];
+    const { ambiente: amb, catalogVersion: version } = noteContext.current;
+    const idItem = RESPONSE_IDS.get(amb + '::' + codigo);
+    getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, nota, catalogVersion: version })
+      .then(() => setErrorDatos(''))
+      .catch((error) => setErrorDatos(error.message));
   };
+  const saveNote = (codigo, nota) => {
+    setNotas((previous) => ({ ...previous, [codigo]: nota }));
+    pendingNotes.current[codigo] = nota;
+    clearTimeout(noteTimers.current[codigo]);
+    noteTimers.current[codigo] = setTimeout(() => flushNote(codigo), 500);
+  };
+  useEffect(() => () => {
+    Object.values(noteTimers.current).forEach(clearTimeout);
+    Object.keys(pendingNotes.current).forEach(flushNote);
+  }, []);
   const saveDetail = async (codigo, field, value) => {
     const nextDetails = { ...(detalles[codigo] || {}), [field]: value };
     setDetalles((previous) => ({ ...previous, [codigo]: nextDetails }));
@@ -435,6 +491,8 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
   };
   const setResp = (codigo, val) => {
     if ((accionesCorrectivas[codigo] || []).length) { setErrorDatos('La respuesta original está protegida porque ya tiene una acción correctiva registrada.'); return; }
+    const item = items.find((entry) => entry.c === codigo);
+    if (val === 'No' && r[codigo] !== 'No' && item?.cci) setCciAlert(item);
     setRespuestas((prev) => {
       const values = { ...(prev[ambiente] || {}) };
       if (values[codigo] === val) delete values[codigo]; else values[codigo] = val;
@@ -446,6 +504,33 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
     const idItem = RESPONSE_IDS.get(ambiente + '::' + codigo);
     getInspectionStore().saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem, respuesta: answer, respuestaRegistradaEn: answer ? new Date().toISOString() : null, nota: notas[codigo] || '', detalles: detalles[codigo] || {}, catalogVersion }).catch((error) => setErrorDatos(error.message));
   };
+  const saveBulk = (changed, respuesta) => {
+    const registradaEn = respuesta ? new Date().toISOString() : null;
+    const store = getInspectionStore();
+    Promise.all(changed.map((codigo) => store.saveItemRecord({ idAmbienteInstancia: DEFAULT_INSTANCE_ID, idItem: RESPONSE_IDS.get(ambiente + '::' + codigo), respuesta, respuestaRegistradaEn: registradaEn, nota: notas[codigo] || '', detalles: detalles[codigo] || {}, catalogVersion })))
+      .then(() => setErrorDatos(''))
+      .catch((error) => setErrorDatos(error.message));
+  };
+  const markEnvironmentMissing = () => {
+    if (!bulkArmed) { setBulkArmed(true); setTimeout(() => setBulkArmed(false), 4500); return; }
+    setBulkArmed(false);
+    const { changed } = markMissingEnvironment(r, codes);
+    if (!changed.length) return;
+    setRespuestas((prev) => ({ ...prev, [ambiente]: markMissingEnvironment(prev[ambiente] || {}, codes).values }));
+    saveBulk(changed, 'N/C');
+  };
+  const undoEnvironmentMissing = () => {
+    const { changed } = clearNotApplicable(r);
+    if (!changed.length) return;
+    setRespuestas((prev) => {
+      const { values } = clearNotApplicable(prev[ambiente] || {});
+      const next = { ...prev };
+      if (Object.keys(values).length) next[ambiente] = values; else delete next[ambiente];
+      return next;
+    });
+    saveBulk(changed, null);
+  };
+  const pendingCount = codes.filter((codigo) => r[codigo] === undefined).length;
   const addPhoto = async (event, codigo, idItem) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -470,6 +555,19 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
       <TopBar title={ambiente} onBack={onBack} />
       <div style={{ padding: '10px 16px 100px' }}>
         {errorDatos && <div role="alert" style={{ fontFamily: FONT_UI, color: RED, fontSize: 13, marginBottom: 10 }}>{errorDatos}</div>}
+        <div style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 12 }}>
+          {allNotApplicable(r, codes) ? (
+            <>
+              <div style={{ fontFamily: FONT_UI, fontSize: 14, color: INK }}>Todos los ítems de este ambiente están marcados como “no corresponde” (N/C).</div>
+              <button onClick={undoEnvironmentMissing} style={{ ...btnGhost, width: '100%', marginTop: 8 }}>Deshacer: quitar los N/C de este ambiente</button>
+            </>
+          ) : pendingCount > 0 && (
+            <>
+              <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE }}>¿La vivienda no tiene este ambiente?</div>
+              <button onClick={markEnvironmentMissing} style={{ ...btnGhost, width: '100%', marginTop: 8 }}>{bulkArmed ? `Tocá de nuevo: marcar N/C los ${pendingCount} ítems sin responder` : 'Este ambiente no existe en la vivienda'}</button>
+            </>
+          )}
+        </div>
         {items.map((it) => {
           const val = r[it.c]; const itemPhotos = fotos[it.c] || [];
           const guidance = guidanceForItem(it.t, { luz: visita?.luz || '' });
@@ -480,7 +578,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
             <div key={it.c} style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 10 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 <div style={{ fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 2 }}>#{it.c}</div>
-                <div style={{ flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 }}>{it.t}{it.cci && <span style={{ color: RED, marginLeft: 6 }} title="Condición crítica inmediata">⚠</span>}</div>
+                <div style={{ flex: 1, fontFamily: FONT_UI, fontSize: 14.5, color: INK, lineHeight: 1.4 }}>{it.cci && <span style={{ display: 'inline-block', marginRight: 6, marginBottom: 4 }}><Chip tone="red">⚠ CRÍTICO INMEDIATO</Chip></span>}{it.t}</div>
               </div>
               {guidance?.kind === 'lighting' && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 }}>{guidance.message}</div>}
               {guidance?.kind === 'plants' && <div style={{ fontFamily: FONT_UI, fontSize: 12, color: AMBER, background: AMBER_BG, borderRadius: 8, padding: 9, marginTop: 9 }}>{guidance.message}</div>}
@@ -513,12 +611,23 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, catalo
           );
         })}
       </div>
+      {cciAlert && (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="cci-title" style={{ position: 'fixed', inset: 0, background: 'rgba(10,20,30,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 50 }}>
+          <div style={{ background: CARD, borderRadius: 16, padding: 20, maxWidth: 420, width: '100%', borderTop: `6px solid ${RED}` }}>
+            <div id="cci-title" style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, color: RED_DARK }}>⚠ Condición Crítica Inmediata</div>
+            <div style={{ fontFamily: FONT_UI, fontSize: 15, color: INK, marginTop: 10, lineHeight: 1.45 }}>{cciAlert.t}</div>
+            <div style={{ fontFamily: FONT_UI, fontSize: 15, color: INK, marginTop: 10, lineHeight: 1.45 }}><strong>Advertí ahora a los ocupantes.</strong> No esperes al informe. El ambiente y la vivienda quedan en estado Crítico.</div>
+            <button autoFocus onClick={() => setCciAlert(null)} style={{ ...btnPrimary, width: '100%', marginTop: 16, background: RED }}>Entendido</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 /* ================= Resumen ================= */
-function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
-  const inspection = useMemo(() => calculateAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
+function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente, onFixOccupants }) {
+  const { inspection, error } = useMemo(() => safeAppInspection(respuestas, ocupantes), [respuestas, ocupantes]);
+  if (error) return (<div><TopBar title="Resumen de la vivienda" onBack={onBack} /><div style={{ padding: 16 }}><CalcError message={error} onFix={onFixOccupants} /></div></div>);
   const rows = AMBIENTES.map((a) => ({ a, ...statusFor(a, inspection) }));
   const totals = rows.reduce((sum, row) => ({
     total: sum.total + row.total,
@@ -531,9 +640,8 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
   }), { total: 0, si: 0, no: 0, nc: 0, noObservables: 0, otros: 0, pendientes: 0 });
   const globalCCI = inspection.vivienda.cciVeto;
   const globalStatus = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: globalCCI });
-  const homeTones = { SIN_DATOS: 'mute', SIN_EVALUAR: 'mute', SIN_ITEMS_APLICABLES: 'mute', INCOMPLETO: 'amber', REQUIERE_VERIFICACION: 'amber', REQUIERE_REVISION: 'amber', REVISION_REQUERIDA: 'amber', CONTROLADO: 'green', MODERADO: 'amber', CRITICO: 'red' };
-  const globalTone = homeTones[globalStatus.riskStatus] || 'mute';
-  const globalLabel = { SIN_DATOS: 'Sin datos aún', SIN_EVALUAR: 'Sin evaluar', SIN_ITEMS_APLICABLES: 'Sin ítems aplicables', INCOMPLETO: 'Incompleto', REQUIERE_VERIFICACION: 'Requiere verificación', REQUIERE_REVISION: 'Revisión requerida', REVISION_REQUERIDA: 'Revisión requerida', CONTROLADO: 'Controlado', MODERADO: 'Moderado', CRITICO: 'Crítico' }[globalStatus.riskStatus];
+  const globalTone = STATUS_TONES[globalStatus.riskStatus] || 'mute';
+  const globalLabel = globalStatus.riskStatus === 'SIN_DATOS' ? 'Sin datos aún' : STATUS_LABELS[globalStatus.riskStatus];
   const bg = { red: RED, amber: AMBER, green: GREEN, mute: MUTE }[globalTone];
   return (
     <div>
@@ -568,15 +676,73 @@ function Resumen({ respuestas, ocupantes, onBack, onOpenAmbiente }) {
         ))}
 
         <div style={{ marginTop: 8, padding: 14, background: '#EFEAE0', borderRadius: 12, fontFamily: FONT_UI, fontSize: 12.5, color: MUTE, lineHeight: 1.5 }}>
-          Umbrales de semáforo (provisionales, a calibrar con el piloto): 0 hallazgos = Controlado · ICS ≤ 20 = Moderado · ICS &gt; 20 = Crítico ·
+          Umbrales de semáforo (provisionales, a calibrar con el piloto): ICS {DEFAULT_THRESHOLDS.controlMax} = Controlado · ICS ≤ {DEFAULT_THRESHOLDS.moderateMax} = Moderado · ICS &gt; {DEFAULT_THRESHOLDS.moderateMax} = Crítico ·
           cualquier CCI = Crítico automático, sin importar la suma.
         </div>
       </div>
     </div>
   );
 }
+/* ================= Aviso de uso (primer ingreso) ================= */
+// BORRADOR: el texto debe revisarlo la autora (y asesoría legal) antes de publicar en tiendas.
+function AvisoInicial({ onAccept }) {
+  const [checked, setChecked] = useState(false);
+  return (
+    <div>
+      <TopBar title="Antes de empezar" />
+      <div style={{ padding: 16, fontFamily: FONT_UI, fontSize: 15, color: INK, lineHeight: 1.5 }}>
+        <p style={{ marginTop: 0 }}><strong>Casa Segura es una herramienta de apoyo para la inspección domiciliaria.</strong> No sustituye la evaluación de profesionales matriculados (gas, electricidad, estructura), no certifica que una vivienda sea segura y no determina obligaciones legales.</p>
+        <p>Si encontrás una <strong>Condición Crítica Inmediata</strong>, advertí a los ocupantes en el momento: no esperes al informe.</p>
+        <p>La app guarda datos de salud de los ocupantes y fotos del hogar <strong>solo en este dispositivo</strong>. Registralos únicamente con el consentimiento del hogar, usá alias en lugar de nombres reales y evitá fotografiar caras, documentos o el número de la casa.</p>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 12, background: CARD, border: `1px solid ${LINE}`, borderRadius: 10, cursor: 'pointer' }}>
+          <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} style={{ width: 22, height: 22, marginTop: 1, flexShrink: 0 }} />
+          <span>Leí y entiendo estas condiciones de uso.</span>
+        </label>
+        <button disabled={!checked} onClick={onAccept} style={{ ...btnPrimary, width: '100%', marginTop: 16, opacity: checked ? 1 : 0.5 }}>Continuar</button>
+      </div>
+    </div>
+  );
+}
+
+/* ================= Red de seguridad ante errores ================= */
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  goTo(stack) {
+    try { window.localStorage.setItem('cs-navigation', JSON.stringify({ stack })); } catch { /* noop */ }
+    window.location.hash = '';
+    window.location.reload();
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    const home = { screen: 'home', ambiente: null };
+    return (
+      <div role="alert" style={{ fontFamily: FONT_UI, maxWidth: 480, margin: '0 auto', padding: 20, color: INK }}>
+        <div style={{ fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 700 }}>Algo salió mal</div>
+        <p style={{ fontSize: 15, lineHeight: 1.5 }}>Tus datos siguen guardados en este dispositivo. Volvé al inicio; si el problema se repite, revisá los datos de los ocupantes.</p>
+        <button onClick={() => this.goTo([home])} style={{ ...btnPrimary, width: '100%' }}>Volver al inicio</button>
+        <button onClick={() => this.goTo([home, { screen: 'ficha', ambiente: null }])} style={{ ...btnGhost, width: '100%', marginTop: 10 }}>Revisar ocupantes</button>
+        <div style={{ fontFamily: FONT_MONO, fontSize: 12, color: MUTE, marginTop: 16, wordBreak: 'break-word' }}>Detalle técnico: {String(this.state.error?.message || this.state.error)}</div>
+      </div>
+    );
+  }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('No se pudo leer una foto.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /* ================= App ================= */
 export default function CasaSeguraApp() {
+  return <ErrorBoundary><CasaSeguraAppInner /></ErrorBoundary>;
+}
+
+function CasaSeguraAppInner() {
   const [screen, setScreen] = useState('home'); // home | ficha | lista | checklist | resumen
   const [ambienteActivo, setAmbienteActivo] = useState(null);
   const [navigationStack, setNavigationStack] = useState([{ screen: 'home', ambiente: null }]);
@@ -587,6 +753,8 @@ export default function CasaSeguraApp() {
   const [errorDatos, setErrorDatos] = useState('');
   const [resetArmed, setResetArmed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [noticeAccepted, setNoticeAccepted] = useState(() => { try { return JSON.parse(window.localStorage.getItem(NOTICE_KEY))?.version === NOTICE_VERSION; } catch { return false; } });
+  const [storagePersisted, setStoragePersisted] = useState(null);
   const saveTimer = useRef(null);
   const visitTimer = useRef(null);
   const resetTimer = useRef(null);
@@ -597,9 +765,9 @@ export default function CasaSeguraApp() {
       const r = await loadJSON('cs-respuestas', {});
       const metadata = await loadJSON('cs-inspection-metadata', {});
       const navigation = await loadJSON('cs-navigation', null);
-      const legacyContext = await loadJSON('cs-contexto-inspeccion', { clima: 'seco', momento: 'dia' }) || { clima: 'seco', momento: 'dia' };
-      const legacyLight = legacyContext.momento === 'noche' ? 'noche' : legacyContext.momento === 'dia' ? 'día' : '';
-      let visitData = { startedAt: new Date().toISOString(), clima: legacyContext.clima || '', luz: legacyLight, nota: '' };
+      const legacyContext = await loadJSON('cs-contexto-inspeccion', null);
+      let visitData = initialVisit(legacyContext);
+      try { if (navigator.storage?.persist) setStoragePersisted(await navigator.storage.persist()); } catch { /* el navegador no lo permite */ }
       try {
         const store = getInspectionStore();
         const savedVisit = await store.getVisit();
@@ -658,6 +826,25 @@ export default function CasaSeguraApp() {
     else navigate(fallbackScreen);
   };
 
+  const exportCase = async () => {
+    try {
+      const stored = await getInspectionStore().exportAll();
+      const fotos = await Promise.all(stored.photos.map(async ({ blob, ...photo }) => ({ ...photo, dataUrl: await blobToDataUrl(blob) })));
+      const payload = { formato: 'casa-segura-caso', version: 1, exportadoEn: new Date().toISOString(), catalogVersion, visita: stored.visit, ocupantes, respuestas, registros: stored.items, fotos };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `casa-segura-caso-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setErrorDatos('');
+    } catch (error) { setErrorDatos('No se pudo descargar la copia: ' + error.message); }
+  };
+  const acceptNotice = () => {
+    saveJSON(NOTICE_KEY, { version: NOTICE_VERSION, aceptadoEn: new Date().toISOString() });
+    setNoticeAccepted(true);
+  };
+
   const reset = async () => {
     if (!resetArmed) {
       setResetArmed(true);
@@ -677,12 +864,14 @@ export default function CasaSeguraApp() {
     setOcupantes([]); setRespuestas({}); setCatalogVersion(CATALOG.metadata.catalogVersion); setVisita(freshVisit); setLoaded(true);
   };
 
+  const shell = { fontFamily: FONT_UI, background: PAPER, minHeight: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 18, overflow: 'hidden', border: `1px solid ${LINE}` };
+  if (!noticeAccepted) return <div style={shell}><AvisoInicial onAccept={acceptNotice} /></div>;
   return (
-    <div style={{ fontFamily: FONT_UI, background: PAPER, minHeight: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 18, overflow: 'hidden', border: `1px solid ${LINE}` }}>
-      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} />}
+    <div style={shell}>
+      {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onExport={exportCase} storagePersisted={storagePersisted} />}
       {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
       {screen === 'lista' && (
-        <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')}
+        <ListaAmbientes respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpen={(a) => navigate('checklist', a)} />
       )}
       {screen === 'checklist' && (
@@ -690,7 +879,7 @@ export default function CasaSeguraApp() {
           onBack={() => backTo('lista')} />
       )}
       {screen === 'resumen' && (
-        <Resumen respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')}
+        <Resumen respuestas={respuestas} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpenAmbiente={(a) => navigate('checklist', a)} />
       )}
       {screen === 'home' && (
