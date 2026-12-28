@@ -51,6 +51,17 @@ describe('navegación de la app', () => {
     expect(normalizeNavigationStack({ screen: 'no-existe' }, ['Ingreso'])).toEqual([{ screen: 'home', ambiente: null }]);
   });
 
+  it('restaura la evaluación de accesibilidad de la persona elegida y Atrás vuelve a ocupantes', () => {
+    const history = fakeHistory();
+    const initial = normalizeNavigationStack({ screen: 'ficha' }, ['Ingreso']);
+    restoreAppHistory(history, initial);
+    const accessibility = pushAppRoute(history, initial, { screen: 'accesibilidad', personId: 'person-7' });
+    expect(history.entries.at(-1).url).toBe('#accesibilidad/person-7');
+    expect(normalizeNavigationStack({ stack: accessibility }, ['Ingreso']).at(-1)).toEqual({ screen: 'accesibilidad', ambiente: null, personId: 'person-7' });
+    history.back();
+    expect(appStackFromHistoryState(history.state, ['Ingreso']).at(-1).screen).toBe('ficha');
+  });
+
   it('«Siguiente ambiente» reemplaza el ambiente actual y Atrás vuelve a la lista', () => {
     const history = fakeHistory();
     const stack = restoreAppHistory(history, [{ screen: 'home', ambiente: null }, { screen: 'lista', ambiente: null }, { screen: 'checklist', ambiente: 'Cocina' }]);

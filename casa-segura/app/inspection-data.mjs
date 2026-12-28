@@ -95,17 +95,13 @@ export function createIndexedDbInspectionStore(indexedDBApi = globalThis.indexed
     async clearAll() { const db = await database; const tx = db.transaction([STORE_ITEMS, STORE_PHOTOS, STORE_VISITS], 'readwrite'); const done = transactionResult(tx); for (const name of [STORE_ITEMS, STORE_PHOTOS, STORE_VISITS]) tx.objectStore(name).clear(); await done; },
   };
 }
-export async function processPhoto(file, {
-  idAmbienteInstancia = DEFAULT_INSTANCE_ID,
-  idItem,
-  catalogVersion,
+export async function processImageEvidence(file, {
   createImageBitmapFn = globalThis.createImageBitmap,
   createCanvasFn = () => document.createElement('canvas'),
   cryptoApi = globalThis.crypto,
   now = () => new Date(),
   idFactory = () => cryptoApi.randomUUID(),
 } = {}) {
-  if (!idItem || !catalogVersion) throw new Error('Faltan el ID del ítem o la versión del catálogo.');
   if (!file?.type?.startsWith('image/')) throw new Error('Elegí una imagen.');
   if (!createImageBitmapFn || !cryptoApi?.subtle) throw new Error('Este navegador no permite procesar la foto de forma segura.');
   const bitmap = await createImageBitmapFn(file);
@@ -124,10 +120,22 @@ export async function processPhoto(file, {
     });
     const digest = await cryptoApi.subtle.digest('SHA-256', await blob.arrayBuffer());
     const hashSha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    return { id: idFactory(), idAmbienteInstancia, idItem: String(idItem), catalogVersion, fechaHora: now().toISOString(), hashSha256, mimeType: 'image/jpeg', width, height, blob };
+    return { id: idFactory(), fechaHora: now().toISOString(), hashSha256, mimeType: 'image/jpeg', width, height, blob };
   } finally {
     bitmap.close?.();
   }
 }
+
+export async function processPhoto(file, options = {}) {
+  const {
+    idAmbienteInstancia = DEFAULT_INSTANCE_ID,
+    idItem,
+    catalogVersion,
+  } = options;
+  if (!idItem || !catalogVersion) throw new Error('Faltan el ID del ítem o la versión del catálogo.');
+  const processed = await processImageEvidence(file, options);
+  return { ...processed, idAmbienteInstancia, idItem: String(idItem), catalogVersion };
+}
+
 let sharedStore;
 export function getInspectionStore() { if (!sharedStore) sharedStore = createIndexedDbInspectionStore(); return sharedStore; }

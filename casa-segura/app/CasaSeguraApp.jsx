@@ -10,6 +10,11 @@ import { summarizeCompletion } from './completion.mjs';
 import { ageGroupLabel, hasAge, initialVisit, invalidOccupants, MAX_AGE, occupantIssues } from './occupants.mjs';
 import { allNotApplicable, clearNotApplicable, markMissingEnvironment } from './environment-bulk.mjs';
 import { GUIDED_STEPS, guidedState } from './guided.mjs';
+import { ACCESSIBILITY_MODULE_ID, ACCESSIBILITY_QUESTIONS, QUESTION_STATUS_LABELS, accessibilityCompletion, accessibilityReportReadiness } from './accessibility.mjs';
+import { getAccessibilityStore } from './accessibility-data.mjs';
+import AccessibilityEvaluation from './AccessibilityEvaluation.jsx';
+import { deleteOccupantAndAccessibility, recoverPendingOccupantDeletion, OCCUPANT_DELETE_JOURNAL_KEY } from './occupant-deletion.mjs';
+import { beginCaseReset, recoverPendingCaseReset, CASE_RESET_JOURNAL_KEY } from './case-reset.mjs';
 
 const CATALOG = { metadata: catalogMetadata, items: catalogItems, factoresMV: catalogFactors };
 const APP_CATALOG = { ...CATALOG, items: catalogItems.filter((item) => item.tipo === 'HALLAZGO') };
@@ -539,16 +544,51 @@ const inp = { width: '100%', boxSizing: 'border-box', padding: '11px 12px', bord
 const btnPrimary = { flex: 1, minHeight: 48, padding: '12px 16px', borderRadius: 10, border: 'none', background: NAVY, color: '#fff', fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, cursor: 'pointer' };
 const btnGhost = { flex: 1, minHeight: 48, padding: '12px 16px', borderRadius: 10, border: `1px solid ${LINE}`, background: CARD, color: INK, fontFamily: FONT_UI, fontWeight: 700, fontSize: 15, cursor: 'pointer' };
 
-function Ficha({ ocupantes, setOcupantes, onBack }) {
+function Ficha({ ocupantes, setOcupantes, onBack, onOpenAccessibility, onDeletionStart, onOccupantsDeleted }) {
   const [editing, setEditing] = useState(null); // null | 'new' | persona
+  const [accessibilityAssessments, setAccessibilityAssessments] = useState([]);
+  const [accessibilityError, setAccessibilityError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getAccessibilityStore().listAssessments(DEFAULT_INSTANCE_ID).then((items) => {
+      if (active) setAccessibilityAssessments(items);
+    }).catch((error) => { if (active) setAccessibilityError(error.message || 'No se pudieron leer las evaluaciones de accesibilidad.'); });
+    return () => { active = false; };
+  }, []);
+  const deletePerson = async (id) => {
+    if (deleting) return;
+    setDeleting(true);
+    onDeletionStart();
+    try {
+    const evaluation = await getAccessibilityStore().getAssessment(DEFAULT_INSTANCE_ID, id).catch((error) => {
+      setAccessibilityError(error.message || 'No se pudo verificar la evaluación asociada.');
+      return undefined;
+    });
+    if (evaluation === undefined) return;
+    let photos = [];
+    if (evaluation) {
+      try { photos = await getAccessibilityStore().listPhotos(evaluation.id); }
+      catch (error) { setAccessibilityError(error.message || 'No se pudo verificar cuántas fotografías se borrarían. La persona se conservó.'); return; }
+    }
+    if (evaluation && !window.confirm(`Esta persona tiene una evaluación de accesibilidad asociada y ${photos.length} fotografía(s). Se eliminarán la evaluación y esas fotos junto con la persona. ¿Confirmás el borrado?`)) return;
+      const nextOccupants = await deleteOccupantAndAccessibility({ personId: id, occupants, storage: window.localStorage, store: getAccessibilityStore() });
+      onOccupantsDeleted(nextOccupants);
+      setAccessibilityAssessments((previous) => previous.filter((entry) => entry.personId !== id));
+      setAccessibilityError('');
+      setEditing(null);
+    } catch (error) { setAccessibilityError(error.message || 'La eliminación no se completó. Se conserva un registro para intentar recuperarla.'); }
+    finally { setDeleting(false); }
+  };
   if (editing) {
     return (
       <div>
         <TopBar title={editing === 'new' ? 'Nueva persona' : 'Editar persona'} onBack={() => setEditing(null)} />
+        {accessibilityError && <div role="alert" style={{ padding: 10, margin: '10px 16px 0', color: RED_DARK, background: RED_BG, borderRadius: 8, fontFamily: FONT_UI, fontSize: 13 }}>{accessibilityError}</div>}
         <FormPersona
           persona={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
-          onDelete={editing === 'new' ? null : (id) => { setOcupantes((prev) => prev.filter((x) => x.id !== id)); setEditing(null); }}
+          onDelete={editing === 'new' ? null : deletePerson}
           onSave={(p) => {
             setOcupantes((prev) => {
               const exists = prev.some((x) => x.id === p.id);
@@ -564,6 +604,7 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
     <div>
       <TopBar title="Ocupantes de la vivienda" onBack={onBack} />
       <div style={{ padding: 16 }}>
+        {accessibilityError && <div role="alert" style={{ padding: 10, marginBottom: 10, color: RED_DARK, background: RED_BG, borderRadius: 8 }}>{accessibilityError}</div>}
         {ocupantes.length === 0 && (
           <div style={{ fontFamily: FONT_UI, color: MUTE, fontSize: 14, marginBottom: 14 }}>
             Todavía no cargaste a nadie. Agregá al menos una persona para poder calcular el MV.
@@ -571,10 +612,10 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
         )}
         {ocupantes.map((p) => {
           const activas = CONDICIONES.filter((c) => p.cond && p.cond[c.key]);
+          const accessibility = accessibilityAssessments.find((entry) => entry.personId === p.id);
           return (
-            <button key={p.id} onClick={() => setEditing(p)} style={{
-              display: 'block', width: '100%', textAlign: 'left', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10, cursor: 'pointer',
-            }}>
+            <div key={p.id} style={{ display: 'block', width: '100%', textAlign: 'left', background: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
+              <button onClick={() => setEditing(p)} style={{ display: 'block', width: '100%', border: 0, padding: 0, textAlign: 'left', background: 'transparent', color: INK, cursor: 'pointer' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <div style={{ fontFamily: FONT_UI, fontWeight: 700, fontSize: 15.5, color: INK }}>{p.nombre}</div>
                 <div style={{ fontFamily: FONT_MONO, fontSize: 13, color: MUTE }}>{hasAge(p.edad) ? `${p.edad} años` : 'edad sin cargar'}</div>
@@ -585,7 +626,13 @@ function Ficha({ ocupantes, setOcupantes, onBack }) {
                 {activas.map((c) => <Chip key={c.key} tone="red">{c.label}</Chip>)}
                 {activas.length === 0 && !ageGroupLabel(p.edad) && <Chip>sin condiciones</Chip>}
               </div>
-            </button>
+              </button>
+              {(p.cond?.sillaRuedas || accessibility) && <div style={{ marginTop: 10 }}>
+                {!p.cond?.sillaRuedas && accessibility && <div style={{ color: AMBER, fontFamily: FONT_UI, fontSize: 12, marginBottom: 6 }}>La silla de ruedas ya no está marcada en la ficha. La evaluación y sus fotografías se conservaron.</div>}
+                {accessibility && <div style={{ color: MUTE, fontFamily: FONT_UI, fontSize: 11, marginBottom: 6 }}>{accessibilityCompletion(accessibility).label}</div>}
+                <button onClick={() => onOpenAccessibility(p.id)} style={{ ...btnGhost, width: '100%', minHeight: 42 }}>{accessibility ? 'Abrir evaluación de accesibilidad' : 'Iniciar evaluación de accesibilidad'}</button>
+              </div>}
+            </div>
           );
         })}
         <button onClick={() => setEditing('new')} style={{ ...btnPrimary, width: '100%', marginTop: 6 }}>+ Agregar persona</button>
@@ -726,6 +773,7 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, onNext
   const [borradoresAcciones, setBorradoresAcciones] = useState({});
   const [fotos, setFotos] = useState({});
   const [errorDatos, setErrorDatos] = useState('');
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
   const [cciAlert, setCciAlert] = useState(null);
   const [bulkArmed, setBulkArmed] = useState(false);
   const [abiertos, setAbiertos] = useState({});
@@ -1077,6 +1125,8 @@ function Informe({ respuestas, ocupantes, visita, catalogVersion, onBack, onFixO
   const [withHealth, setWithHealth] = useState(false);
   const [withPhotos, setWithPhotos] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [accessibilityData, setAccessibilityData] = useState(null);
+  const [accessibilityLoadError, setAccessibilityLoadError] = useState('');
   useEffect(() => {
     let cancelled = false;
     const urls = [];
@@ -1091,6 +1141,16 @@ function Informe({ respuestas, ocupantes, visita, catalogVersion, onBack, onFixO
       }
       setPhotos(byItem);
     }).catch((err) => { if (!cancelled) setLoadError(friendlyError(err)); });
+    getAccessibilityStore().exportAll(DEFAULT_INSTANCE_ID).then((stored) => {
+      if (cancelled) return;
+      const photoViews = stored.photos.map((photo) => {
+        if (!photo.blob) return { ...photo, url: '' };
+        const url = URL.createObjectURL(photo.blob);
+        urls.push(url);
+        return { ...photo, url };
+      });
+      setAccessibilityData({ ...stored, photos: photoViews });
+    }).catch((err) => { if (!cancelled) setAccessibilityLoadError(friendlyError(err)); });
     return () => { cancelled = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, []);
 
@@ -1106,12 +1166,17 @@ function Informe({ respuestas, ocupantes, visita, catalogVersion, onBack, onFixO
   const global = summarizeCompletion({ ...totals, estado: inspection.vivienda.estado, cciVeto: inspection.vivienda.cciVeto });
   const globalTone = STATUS_TONES[global.riskStatus] || 'mute';
   const globalBg = { red: SOLID_RED, amber: SOLID_AMBER, green: SOLID_GREEN, mute: SOLID_MUTE }[globalTone];
+  const accessibilityReportState = accessibilityReportReadiness(accessibilityData, accessibilityLoadError);
+  const accessibilityByPerson = new Map((accessibilityData?.assessments || []).map((entry) => [entry.personId, entry]));
+  const wheelchairPeople = ocupantes.filter((person) => person.cond?.sillaRuedas);
+  const accessibilityPeople = [...new Map([...ocupantes.filter((person) => accessibilityByPerson.has(person.id)), ...wheelchairPeople].map((person) => [person.id, person])).values()];
   const findings = reportFindings(inspection, inspected);
   const notSeen = inspected.flatMap((a) => Object.entries(respuestas[a] || {}).filter(([, v]) => v === 'N/O').map(([c]) => ({ a, item: DATA_BY_ID.get(RESPONSE_IDS.get(a + '::' + Number(c))) })));
   const warnings = [...new Map(inspection.advertencias.map((w) => [w.ocupanteId + '|' + w.factor, w])).values()];
   const today = new Date();
 
   const printReport = () => {
+    if (accessibilityReportState !== 'ready') return;
     const previous = document.title;
     const ref = (visita?.referencia || '').replace(/[\\/:*?"<>|]/g, '').trim();
     document.title = `Casa Segura - Informe${ref ? ' - ' + ref : ''} - ${today.toISOString().slice(0, 10)}`;
@@ -1125,7 +1190,7 @@ function Informe({ respuestas, ocupantes, visita, catalogVersion, onBack, onFixO
     <div>
       <div className="cs-noprint"><TopBar title="Informe" subtitle="Vista previa" onBack={onBack} /></div>
       <div className="cs-noprint" style={{ padding: '16px 16px 0' }}>
-        <button onClick={printReport} style={{ ...btnPrimary, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}><Icon name="print" size={22} />Guardar PDF o imprimir</button>
+        <button disabled={accessibilityReportState !== 'ready'} onClick={printReport} style={{ ...btnPrimary, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, opacity: accessibilityReportState === 'ready' ? 1 : 0.55, cursor: accessibilityReportState === 'ready' ? 'pointer' : 'not-allowed' }}><Icon name="print" size={22} />{accessibilityReportState === 'loading' ? 'Esperando evaluación de accesibilidad…' : accessibilityReportState === 'error' ? 'Informe no disponible: error de lectura' : 'Guardar PDF o imprimir'}</button>
         <div style={{ fontFamily: FONT_UI, fontSize: 13, color: MUTE, lineHeight: 1.45, marginTop: 8 }}>En el cuadro que se abre, elegí <strong>«Guardar como PDF»</strong> como impresora (en iPhone: tocá Compartir → Guardar en Archivos).</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontFamily: FONT_UI, fontSize: 14, color: INK }}><input type="checkbox" checked={withPhotos} onChange={(e) => setWithPhotos(e.target.checked)} style={{ width: 20, height: 20 }} />Incluir fotos</label>
@@ -1159,6 +1224,47 @@ function Informe({ respuestas, ocupantes, visita, catalogVersion, onBack, onFixO
           {inspection.vivienda.cciVeto && <div style={{ fontFamily: FONT_UI, fontSize: 13.5, fontWeight: 700, marginTop: 8 }}>Hay condiciones críticas inmediatas: requieren acción urgente, sin importar el resto del puntaje.</div>}
           {inspected.length > 0 && global.completionStatus !== 'COMPLETO' && <div style={{ fontFamily: FONT_UI, fontSize: 12.5, marginTop: 6, opacity: 0.95 }}>Hay ítems sin responder o que no se pudieron ver en los ambientes inspeccionados: el resultado puede cambiar al completarlos.</div>}
           {notInspected.length > 0 && <div style={{ fontFamily: FONT_UI, fontSize: 12.5, marginTop: 6, opacity: 0.95 }}>El resultado corresponde solo a los ambientes inspeccionados, no a toda la vivienda.</div>}
+        </section>
+
+        <section className="cs-avoid-break" style={{ border: `1px solid ${LINE}`, borderRadius: 9, padding: 12, margin: '12px 0' }}>
+          <h2 style={{ ...reportH2, marginTop: 0 }}>Evaluación de accesibilidad y asistencia</h2>
+          <p style={{ ...reportText, fontWeight: 700 }}>Esta evaluación cualitativa de accesibilidad es independiente del ICS y no modifica su índice ni sus resultados.</p>
+          {accessibilityLoadError && <div role="alert" style={{ ...reportText, color: RED_DARK }}>No se pudieron recuperar los registros de accesibilidad; no se generará un informe incompleto: {accessibilityLoadError}</div>}
+          {!accessibilityData && !accessibilityLoadError && <div style={reportText}>Cargando evaluación de accesibilidad…</div>}
+          {accessibilityData && accessibilityPeople.length === 0 && <div style={reportText}>No se realizó una evaluación de accesibilidad para esta visita.</div>}
+          {accessibilityData && accessibilityPeople.map((person) => {
+            const assessment = accessibilityByPerson.get(person.id);
+            const completion = assessment ? accessibilityCompletion(assessment) : { label: 'No se realizó' };
+            const personPhotos = assessment ? accessibilityData.photos.filter((photo) => photo.assessmentId === assessment.id) : [];
+            const displayName = person.nombre || 'Persona sin nombre consignado';
+            const profile = assessment?.profile || {};
+            return <div key={person.id} style={{ borderTop: `1px solid ${LINE}`, paddingTop: 9, marginTop: 9 }}>
+              <h3 style={{ ...reportText, fontSize: 14, margin: '5px 0' }}>{displayName} · {completion.label}</h3>
+              {!assessment ? <div style={reportText}>No se registró una evaluación de accesibilidad para esta persona.</div> : <>
+                <div style={reportText}>Uso de silla: {profile.wheelchairUse === 'temporal' ? 'Temporal' : profile.wheelchairUse === 'permanente' ? 'Permanente' : 'No consignado'} · Autonomía declarada: {({ autonoma: 'Autónoma', ayuda_parcial: 'Requiere ayuda parcial', asistencia_permanente: 'Requiere asistencia permanente' })[profile.autonomy] || 'No consignada'} · Apoyo: {({ si: 'Sí', no: 'No', variable: 'Variable' })[profile.support] || 'No consignado'}</div>
+                {profile.environmentsUsed?.length > 0 && <div style={reportText}>Ambientes de uso habitual: {profile.environmentsUsed.join(', ')}</div>}
+                <div style={{ ...reportText, marginTop: 5 }}><strong>Estado general cualitativo manual:</strong> {assessment.overall?.estado ? QUESTION_STATUS_LABELS[assessment.overall.estado] : 'No consignado'}{assessment.overall?.justificacion ? ` · Justificación: ${assessment.overall.justificacion}` : ' · Sin justificación consignada'}</div>
+                {ACCESSIBILITY_QUESTIONS.map((question) => {
+                  const answer = assessment.questions?.[question.id];
+                  if (!answer) return null;
+                  const relatedPhotos = withPhotos ? personPhotos.filter((photo) => photo.questionId === question.id) : [];
+                  return <div key={question.id} className="cs-avoid-break" style={{ marginTop: 8, paddingLeft: 8, borderLeft: `2px solid ${LINE}` }}>
+                    <div style={{ ...reportText, fontWeight: 700 }}>{question.id} · {question.domain} · {QUESTION_STATUS_LABELS[answer.estado] || 'Sin responder'}</div>
+                    <div style={reportText}>{question.text}</div>
+                    {answer.ambientes?.length > 0 && <div style={reportText}>Ambientes relacionados: {answer.ambientes.join(', ')}</div>}
+                    {answer.anchoLibreCm != null && <div style={reportText}>Ancho libre registrado: {answer.anchoLibreCm} cm ({answer.fuenteAncho === 'observado' ? 'observado' : answer.fuenteAncho === 'declarado' ? 'declarado' : 'origen no consignado'})</div>}
+                    {answer.observacion && <div style={reportText}>Observación: {answer.observacion}</div>}
+                    {answer.recomendacion && <div style={reportText}>Recomendación: {answer.recomendacion}</div>}
+                    {answer.recomendarEvaluacionProfesional && <div style={reportText}>Se recomienda evaluación profesional por terapia ocupacional o kinesiología, a criterio de quien evalúa.</div>}
+                    {answer.estado === 'NO_APLICA' && <div style={reportText}>Justificación de No aplica: {answer.justificacionNoAplica}</div>}
+                    {answer.estado === 'PENDIENTE_VERIFICAR' && <div style={reportText}>Requiere verificación; no se interpreta como adecuada.</div>}
+                    {answer.estado === 'SIN_RESPONDER' && <div style={reportText}>Pregunta pendiente de respuesta.</div>}
+                    {relatedPhotos.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 5 }}>{relatedPhotos.map((photo) => photo.url && <figure key={photo.id} style={{ margin: 0 }}><img src={photo.url} alt={`Evidencia de ${question.id} para ${displayName}`} style={{ width: 150, height: 112, objectFit: 'cover', borderRadius: 6, border: `1px solid ${LINE}` }} /><figcaption style={{ fontSize: 10, color: MUTE }}>{new Date(photo.fechaHora).toLocaleString()}</figcaption></figure>)}</div>}
+                  </div>;
+                })}
+              </>}
+            </div>;
+          })}
         </section>
 
         <h2 style={reportH2}>Ocupantes</h2>
@@ -1309,6 +1415,7 @@ function CasaSeguraAppInner() {
   const [guia, setGuia] = useState(() => { try { return JSON.parse(window.localStorage.getItem(GUIDE_KEY)) || {}; } catch { return {}; } });
   const updateGuia = (patch) => setGuia((current) => { const next = { ...current, ...patch }; saveJSON(GUIDE_KEY, next); return next; });
   const [ambienteActivo, setAmbienteActivo] = useState(null);
+  const [accessibilityPersonId, setAccessibilityPersonId] = useState(null);
   const [navigationStack, setNavigationStack] = useState([{ screen: 'home', ambiente: null }]);
   const [ocupantes, setOcupantes] = useState([]);
   const [respuestas, setRespuestas] = useState({});
@@ -1331,6 +1438,15 @@ function CasaSeguraAppInner() {
 
   useEffect(() => {
     (async () => {
+      let startupError = '';
+      const recoveryKeys = ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion', GUIDE_KEY, MODE_KEY, OCCUPANT_DELETE_JOURNAL_KEY];
+      try {
+        await recoverPendingCaseReset({ storage: window.localStorage, accessibilityStore: getAccessibilityStore(), inspectionStore: getInspectionStore(), removeKeys: recoveryKeys, freshVisit: { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' } });
+        await recoverPendingOccupantDeletion({ storage: window.localStorage, store: getAccessibilityStore() });
+      } catch (error) {
+        startupError = error.message || 'Hay una operación de borrado pendiente de recuperación.';
+        setRecoveryBlocked(true);
+      }
       const o = await loadJSON('cs-ocupantes', []);
       const r = await loadJSON('cs-respuestas', {});
       const metadata = await loadJSON('cs-inspection-metadata', {});
@@ -1344,15 +1460,16 @@ function CasaSeguraAppInner() {
         if (savedVisit) visitData = { ...visitData, ...savedVisit, startedAt: savedVisit.startedAt || visitData.startedAt };
         else await store.saveVisit(visitData);
         if (savedVisit && !savedVisit.id) await store.saveVisit(visitData);
-      } catch (error) { setErrorDatos(friendlyError(error)); }
+      } catch (error) { startupError = [startupError, friendlyError(error)].filter(Boolean).join(' · '); }
       const restoredStack = normalizeNavigationStack(navigation, AMBIENTES);
       const restoredRoute = restoredStack[restoredStack.length - 1];
       restoreAppHistory(window.history, restoredStack);
       setOcupantes(o); setRespuestas(r);
       setNavigationStack(restoredStack);
-      setScreen(restoredRoute.screen); setAmbienteActivo(restoredRoute.ambiente);
+      setScreen(restoredRoute.screen); setAmbienteActivo(restoredRoute.ambiente); setAccessibilityPersonId(restoredRoute.personId || null);
       setCatalogVersion(metadata && metadata.catalogVersion ? metadata.catalogVersion : CATALOG.metadata.catalogVersion);
       setVisita(visitData);
+      if (startupError) setErrorDatos(startupError);
       setLoaded(true);
     })();
   }, []);
@@ -1362,7 +1479,7 @@ function CasaSeguraAppInner() {
       const restoredStack = appStackFromHistoryState(event.state, AMBIENTES);
       if (!restoredStack) return;
       const route = restoredStack[restoredStack.length - 1];
-      setNavigationStack(restoredStack); setScreen(route.screen); setAmbienteActivo(route.ambiente);
+      setNavigationStack(restoredStack); setScreen(route.screen); setAmbienteActivo(route.ambiente); setAccessibilityPersonId(route.personId || null);
       saveJSON('cs-navigation', { stack: restoredStack });
     };
     window.addEventListener('popstate', onPopState);
@@ -1386,22 +1503,23 @@ function CasaSeguraAppInner() {
     visitTimer.current = setTimeout(() => getInspectionStore().saveVisit(visita).catch((error) => setErrorDatos(friendlyError(error))), 300);
     return () => clearTimeout(visitTimer.current);
   }, [visita, loaded]);
-  const navigate = (nextScreen, ambiente = null) => {
-    const nextStack = pushAppRoute(window.history, navigationStack, { screen: nextScreen, ambiente });
-    setNavigationStack(nextStack); setScreen(nextScreen); setAmbienteActivo(ambiente);
+  const navigate = (nextScreen, ambiente = null, personId = null) => {
+    const route = nextScreen === 'accesibilidad' ? { screen: nextScreen, personId: personId || ambiente } : { screen: nextScreen, ambiente };
+    const nextStack = pushAppRoute(window.history, navigationStack, route);
+    setNavigationStack(nextStack); setScreen(nextScreen); setAmbienteActivo(ambiente); setAccessibilityPersonId(route.personId || null);
     saveJSON('cs-navigation', { stack: nextStack });
   };
   // Pestañas de la barra inferior: cada una arranca desde Inicio, como en una app nativa.
   const goTab = (tabScreen) => {
     const nextStack = tabScreen === 'home' ? [{ screen: 'home', ambiente: null }] : [{ screen: 'home', ambiente: null }, { screen: tabScreen, ambiente: null }];
     restoreAppHistory(window.history, nextStack);
-    setNavigationStack(nextStack); setScreen(tabScreen); setAmbienteActivo(null);
+    setNavigationStack(nextStack); setScreen(tabScreen); setAmbienteActivo(null); setAccessibilityPersonId(null);
     saveJSON('cs-navigation', { stack: nextStack });
   };
   // «Siguiente ambiente» reemplaza el ambiente actual: Atrás vuelve a la lista, no al ambiente anterior.
   const goNextEnvironment = (ambiente) => {
     const nextStack = replaceAppRoute(window.history, navigationStack, { screen: 'checklist', ambiente });
-    setNavigationStack(nextStack); setAmbienteActivo(ambiente);
+    setNavigationStack(nextStack); setAmbienteActivo(ambiente); setAccessibilityPersonId(null);
     saveJSON('cs-navigation', { stack: nextStack });
   };
   const chooseMode = (value) => {
@@ -1434,7 +1552,13 @@ function CasaSeguraAppInner() {
     try {
       const stored = await getInspectionStore().exportAll();
       const fotos = await Promise.all(stored.photos.map(async ({ blob, ...photo }) => ({ ...photo, dataUrl: await blobToDataUrl(blob) })));
-      const payload = { formato: 'casa-segura-caso', version: 1, exportadoEn: new Date().toISOString(), catalogVersion, visita: stored.visit, ocupantes, respuestas, registros: stored.items, fotos };
+      const accessibility = await getAccessibilityStore().exportAll(DEFAULT_INSTANCE_ID);
+      const accessibilityPhotos = await Promise.all(accessibility.photos.map(async ({ blob, ...photo }) => ({ ...photo, dataUrl: await blobToDataUrl(blob) })));
+      const payload = {
+        formato: 'casa-segura-caso', version: 1, exportadoEn: new Date().toISOString(), catalogVersion,
+        visita: stored.visit, ocupantes, respuestas, registros: stored.items, fotos,
+        moduloAccesibilidad: { id: ACCESSIBILITY_MODULE_ID, version: accessibility.moduleVersion, evaluaciones: accessibility.assessments, fotografias: accessibilityPhotos },
+      };
       const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
@@ -1460,11 +1584,17 @@ function CasaSeguraAppInner() {
     setResetArmed(false); setLoaded(false);
     const homeStack = [{ screen: 'home', ambiente: null }];
     const freshVisit = { startedAt: new Date().toISOString(), clima: '', luz: '', nota: '' };
-    for (const key of ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion', GUIDE_KEY, MODE_KEY]) window.localStorage.removeItem(key);
-    try { const store = getInspectionStore(); await store.clearAll(); await store.saveVisit(freshVisit); setErrorDatos(''); }
-    catch (error) { setErrorDatos(`No se pudieron borrar todos los datos locales: ${friendlyError(error)}`); }
+    try {
+      await beginCaseReset({ storage: window.localStorage, accessibilityStore: getAccessibilityStore(), inspectionStore: getInspectionStore(), removeKeys: ['cs-ocupantes', 'cs-respuestas', 'cs-inspection-metadata', 'cs-navigation', 'cs-contexto-inspeccion', GUIDE_KEY, MODE_KEY, OCCUPANT_DELETE_JOURNAL_KEY], freshVisit });
+      setErrorDatos('');
+    } catch (error) {
+      setErrorDatos(`${friendlyError(error)} Si el error persiste, reabrí la app para que intente completar la recuperación.`);
+      setRecoveryBlocked(true);
+      setLoaded(true);
+      return;
+    }
     restoreAppHistory(window.history, homeStack);
-    setNavigationStack(homeStack); setScreen('home'); setAmbienteActivo(null);
+    setNavigationStack(homeStack); setScreen('home'); setAmbienteActivo(null); setAccessibilityPersonId(null);
     setOcupantes([]); setRespuestas({}); setGuia({}); setModo(null); setCatalogVersion(CATALOG.metadata.catalogVersion); setVisita(freshVisit); setLoaded(true);
   };
 
@@ -1472,10 +1602,15 @@ function CasaSeguraAppInner() {
   const showGuide = modo === 'asistida' && screen !== 'home';
   if (!noticeAccepted) return <div className="cs-shell" style={shell}><AvisoInicial onAccept={acceptNotice} /></div>;
   if (!loaded) return <div className="cs-shell" style={{ ...shell, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div role="status" style={{ fontFamily: FONT_UI, color: MUTE, fontSize: 16 }}>Cargando la inspección…</div></div>;
+  if (recoveryBlocked) return <div className="cs-shell" style={{ ...shell, maxWidth: 520, margin: '0 auto', padding: 18 }}><div role="alert" style={{ padding: 14, background: RED_BG, color: RED_DARK, borderRadius: 10, fontFamily: FONT_UI, lineHeight: 1.5 }}>{errorDatos || 'Hay un borrado pendiente de recuperación. Los datos no se consideran eliminados por completo.'}</div><button onClick={() => window.location.reload()} style={{ ...btnPrimary, width: '100%', marginTop: 12 }}>Reintentar recuperación</button></div>;
   return (
     <div className={`cs-shell cs-with-nav${showGuide ? ' cs-with-guide' : ''}`} style={shell}>
+      {errorDatos && screen !== 'home' && <div role="alert" style={{ margin: 12, padding: 10, background: RED_BG, color: RED_DARK, borderRadius: 9, fontFamily: FONT_UI, fontSize: 13 }}>{errorDatos}</div>}
       {screen === 'home' && <Home ocupantes={ocupantes} respuestas={respuestas} visita={visita} onVisitChange={setVisita} errorDatos={errorDatos} onGo={(value) => navigate(value)} onContinue={(a) => navigate('checklist', a)} onExport={exportCase} storagePersisted={storagePersisted} theme={theme} onToggleTheme={toggleTheme} modo={modo} onChooseMode={chooseMode} guided={guided} onGuidedContinue={() => goGuidedStep()} />}
-      {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} />}
+      {screen === 'ficha' && <Ficha ocupantes={ocupantes} setOcupantes={setOcupantes} onBack={() => backTo('home')} onOpenAccessibility={(personId) => navigate('accesibilidad', null, personId)} onDeletionStart={() => clearTimeout(saveTimer.current)} onOccupantsDeleted={(next) => { clearTimeout(saveTimer.current); saveJSON('cs-ocupantes', next); setOcupantes(next); }} />}
+      {screen === 'accesibilidad' && (ocupantes.some((person) => person.id === accessibilityPersonId)
+        ? <AccessibilityEvaluation person={ocupantes.find((person) => person.id === accessibilityPersonId)} environments={AMBIENTES} onBack={() => backTo('ficha')} />
+        : <div role="alert" style={{ padding: 16, fontFamily: FONT_UI, color: INK }}>No se encontró a la persona asociada a esta evaluación. <button onClick={() => backTo('ficha')} style={btnGhost}>Volver a ocupantes</button></div>)}
       {screen === 'lista' && (
         <ListaAmbientes guidedHint={modo === 'asistida' && guided.current?.key === 'recorrido' ? (guided.completedEnvironments.length ? `Ya completaste: ${guided.completedEnvironments.join(', ')}. Elegí otro o terminá con el botón de abajo.` : 'Tocá uno para empezar. Podés hacer uno solo o varios.') : null} respuestas={respuestas} setRespuestas={setRespuestas} catalogVersion={catalogVersion} ocupantes={ocupantes} onBack={() => backTo('home')} onFixOccupants={() => navigate('ficha')}
           onOpen={(a) => navigate('checklist', a)} />

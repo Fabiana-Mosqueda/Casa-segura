@@ -1,17 +1,22 @@
 const APP_STATE_KEY = 'casa-segura';
-const VALID_SCREENS = new Set(['home', 'ficha', 'lista', 'checklist', 'resumen', 'informe']);
+const VALID_SCREENS = new Set(['home', 'ficha', 'accesibilidad', 'lista', 'checklist', 'resumen', 'informe']);
 
 function cleanRoute(route, environments) {
   if (!route || !VALID_SCREENS.has(route.screen)) return null;
   const ambiente = route.screen === 'checklist' && environments.includes(route.ambiente)
     ? route.ambiente
     : null;
-  return { screen: route.screen, ambiente };
+  const personId = route.screen === 'accesibilidad' && typeof route.personId === 'string' && route.personId ? route.personId : null;
+  if (route.screen === 'accesibilidad' && !personId) return null;
+  return { screen: route.screen, ambiente, ...(route.screen === 'accesibilidad' ? { personId } : {}) };
 }
 
 function routeChainFor(screen, ambiente, environments) {
   if (screen === 'ficha' || screen === 'lista' || screen === 'resumen') {
     return [{ screen: 'home', ambiente: null }, { screen, ambiente: null }];
+  }
+  if (screen === 'accesibilidad' && typeof ambiente === 'string' && ambiente) {
+    return [{ screen: 'home', ambiente: null }, { screen: 'ficha', ambiente: null }, { screen: 'accesibilidad', ambiente: null, personId: ambiente }];
   }
   if (screen === 'checklist' && environments.includes(ambiente)) {
     return [
@@ -29,16 +34,17 @@ export function normalizeNavigationStack(saved, environments = []) {
     const stack = source.map((route) => cleanRoute(route, environments)).filter(Boolean);
     if (stack[0]?.screen === 'home' && stack.length) return stack;
   }
-  return routeChainFor(saved?.screen, saved?.ambiente ?? saved?.ambienteActivo, environments);
+  return routeChainFor(saved?.screen, saved?.screen === 'accesibilidad' ? saved?.personId : (saved?.ambiente ?? saved?.ambienteActivo), environments);
 }
 
 function stateFor(stack) {
-  const routeStack = stack.map((route) => ({ screen: route.screen, ambiente: route.ambiente ?? null }));
+  const routeStack = stack.map((route) => ({ screen: route.screen, ambiente: route.ambiente ?? null, ...(route.screen === 'accesibilidad' ? { personId: route.personId } : {}) }));
   return { app: APP_STATE_KEY, index: routeStack.length - 1, stack: routeStack };
 }
 
 function routeUrl(route) {
-  return `#${route.screen}${route.ambiente ? `/${encodeURIComponent(route.ambiente)}` : ''}`;
+  const routeParameter = route.screen === 'accesibilidad' ? route.personId : route.ambiente;
+  return `#${route.screen}${routeParameter ? `/${encodeURIComponent(routeParameter)}` : ''}`;
 }
 
 export function restoreAppHistory(history, stack) {
