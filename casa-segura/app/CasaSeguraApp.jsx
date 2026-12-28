@@ -773,7 +773,6 @@ function ChecklistAmbiente({ ambiente, respuestas, setRespuestas, onBack, onNext
   const [borradoresAcciones, setBorradoresAcciones] = useState({});
   const [fotos, setFotos] = useState({});
   const [errorDatos, setErrorDatos] = useState('');
-  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
   const [cciAlert, setCciAlert] = useState(null);
   const [bulkArmed, setBulkArmed] = useState(false);
   const [abiertos, setAbiertos] = useState({});
@@ -1422,6 +1421,7 @@ function CasaSeguraAppInner() {
   const [catalogVersion, setCatalogVersion] = useState(CATALOG.metadata.catalogVersion);
   const [visita, setVisita] = useState(null);
   const [errorDatos, setErrorDatos] = useState('');
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
   const [resetArmed, setResetArmed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [noticeAccepted, setNoticeAccepted] = useState(() => { try { return JSON.parse(window.localStorage.getItem(NOTICE_KEY))?.version === NOTICE_VERSION; } catch { return false; } });
